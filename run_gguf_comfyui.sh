@@ -118,8 +118,8 @@ PYEOF
   if [ -x "$VENV/bin/python" ]; then
     "$VENV/bin/python" - <<'PYEOF' || FAIL=1
 import importlib, sys
-mods = ["torch", "torchvision", "torchaudio", "diffusers", "transformers", "tokenizers",
-        "accelerate", "safetensors", "numpy", "cv2", "gguf", "sentencepiece"]
+mods = ["torch", "torchvision", "torchaudio", "transformers", "tokenizers",
+        "safetensors", "numpy", "cv2", "gguf", "sentencepiece", "imageio_ffmpeg"]
 bad = 0
 for name in mods:
     try:
@@ -200,7 +200,7 @@ if [ ! -f "$MARKER" ] || [ "$FORCE_SETUP" = "1" ]; then
   if [ ! -d "$COMFY/custom_nodes/ComfyUI-GGUF/.git" ]; then
     git clone --depth 1 https://github.com/city96/ComfyUI-GGUF.git "$COMFY/custom_nodes/ComfyUI-GGUF"
   fi
-  pip install -q gguf sentencepiece protobuf
+  pip install -q gguf sentencepiece protobuf imageio-ffmpeg
   pip install -q -r "$COMFY/requirements.txt"
   # ComfyUI requirements may upgrade these; pin back to the versions the Wan repo expects.
   pip uninstall -y opencv-python opencv-python-headless >/dev/null 2>&1 || true
@@ -339,10 +339,19 @@ FRAMES=$(find "$OUT_DIR" -maxdepth 1 -name "${RUN_BASE}_*.png" 2>/dev/null | wc 
 log "Done. $FRAMES frames in $OUT_DIR (files ${RUN_BASE}_*.png)"
 
 # ---------- 8. optional MP4 ----------
-if [ "$FRAMES" -gt 1 ] && command -v ffmpeg >/dev/null 2>&1; then
-  MP4="$SCRIPT_DIR/wan2.2_ti2v_5b_${RUN_BASE}.mp4"
-  ffmpeg -y -loglevel error -framerate 24 -pattern_type glob -i "$OUT_DIR/${RUN_BASE}_*.png" \
-    -c:v libx264 -pix_fmt yuv420p -crf 18 "$MP4" && log "Video: $MP4"
+# Use ffmpeg on PATH, or the binary bundled with imageio-ffmpeg in the active venv.
+MP4="$SCRIPT_DIR/wan2.2_ti2v_5b_${RUN_BASE}.mp4"
+FFMPEG="$(command -v ffmpeg || true)"
+if [ -z "$FFMPEG" ]; then
+  FFMPEG="$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" 2>/dev/null || true)"
+fi
+if [ "$FRAMES" -gt 1 ] && [ -x "$FFMPEG" ]; then
+  if "$FFMPEG" -y -loglevel error -framerate 24 -pattern_type glob -i "$OUT_DIR/${RUN_BASE}_*.png" \
+      -c:v libx264 -pix_fmt yuv420p -crf 18 "$MP4"; then
+    log "Video: $MP4"
+  else
+    log "MP4 conversion failed. Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
+  fi
 else
-  log "ffmpeg not found (or single frame). Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
+  log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
 fi

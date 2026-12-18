@@ -5,7 +5,9 @@
 **Runs on this machine — but only on CPU through ComfyUI + ComfyUI-GGUF, at a tiny size and slow speed.**
 
 - The repo's own `generate.py` does **not** run here: it calls CUDA at import time and fails with `RuntimeError: Found no NVIDIA driver on your system`.
-- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames. Four CPU runs succeeded in total: runs 1–3 are recorded below, plus two more tests of the one-command script (`run_gguf_comfyui.sh`, 256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run).
+- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames and an MP4 video. Five CPU runs succeeded in total: runs 1–3 are recorded below, two tests of the one-command script (256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run), and Run 5, a full run from a fresh venv that exited 0 and wrote a playable H.264 MP4 with the `imageio-ffmpeg` fallback.
+
+**Final verdict: YES, Wan 2.2 runs in Freebuff on this machine, on CPU with the GGUF + ComfyUI path, at small sizes (see Run 5 and "Final verdict" at the end).**
 
 ## Machine facts (observed)
 
@@ -155,9 +157,51 @@ The script did the whole path: cloned ComfyUI and ComfyUI-GGUF, installed packag
   [wan-run] ffmpeg not found (or single frame). Frames are in .../ComfyUI/output/wan_run (files run_20261218_111249_*.png)
   ```
 - The server stopped automatically after the run. Log: `run_attempt_artifacts/script_test_final_run.txt`.
-- `ffmpeg` is not on PATH here, so no MP4 was made. The 5 frames were in `ComfyUI/output/wan_run/`; that folder was removed with ComfyUI in cleanup (sample frames from runs 1–3 are kept in `run_attempt_artifacts/`).
+- `ffmpeg` is not on PATH here, so no MP4 was made at that time. The 5 frames were in `ComfyUI/output/wan_run/`; that folder was removed with ComfyUI in cleanup (sample frames from runs 1–3 are kept in `run_attempt_artifacts/`). The script now falls back to the `imageio-ffmpeg` package in the venv, so a new run does make an MP4 without `ffmpeg` on PATH (see "MP4 without ffmpeg on PATH" below).
 
 After this test, ComfyUI and the 37 packages it added were removed again, and `opencv-python 4.11.0.86` was restored.
+
+### MP4 without ffmpeg on PATH (script change)
+
+`ffmpeg` is not installed on this machine. To make the script produce an MP4 anyway:
+
+- Setup now installs `imageio-ffmpeg` (`pip install -q ... imageio-ffmpeg`). That package ships a static `ffmpeg` binary.
+- The MP4 step looks for `ffmpeg` on PATH first. If it is missing, it asks the venv: `python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"`, and runs that binary with the same arguments as before (`-framerate 24 -pattern_type glob -i "$OUT_DIR/${RUN_BASE}_*.png" -c:v libx264 -pix_fmt yuv420p -crf 18`).
+- The output file is the same: `Wan2.2/wan2.2_ti2v_5b_run_<timestamp>.mp4`.
+- If the conversion fails, the script now prints a message and keeps the frames, instead of exiting with an error.
+- `--check` now also checks the `imageio_ffmpeg` package. It no longer checks `diffusers` or `accelerate`, because setup does not install them.
+
+Tested without a full generation: I made a temporary venv with only `imageio-ffmpeg`, copied one sample frame from `run_attempt_artifacts/` 5 times as `run_20261218_111249_*.png`, and ran the MP4 block from the script with `VENV` pointing at that venv. Result: `no ffmpeg on PATH`, `FFMPEG` resolved to the bundled binary, and a playable 5-frame MP4 (256×160, H.264) was written. Run 5 below then tested the whole script end to end.
+
+## Run 5 — full run from a fresh venv with MP4 fallback (final test)
+
+After a VM restore removed `Wan2.2/.venv` (the weights stayed on disk), I ran the script again from the workspace root, with `ffmpeg` absent from PATH:
+
+```sh
+command -v ffmpeg   # nothing printed: ffmpeg is not on PATH
+bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 \
+  --prompt "A red ball bouncing on a table"
+```
+
+- Log: `Wan2.2/run_attempt_artifacts/full_run_with_mp4.txt` (includes `SCRIPT_EXIT=0`).
+- Setup (rebuild venv, install torch/ComfyUI packages, install `imageio-ffmpeg 0.8.2`, clone ComfyUI + ComfyUI-GGUF, link weights): about 6.5 minutes. One pip note: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU).
+- ComfyUI started with `--cpu` on port 8188, then `Prompt executed in 179.55 seconds` (256×160, 5 frames, 2 steps, prompt "A red ball bouncing on a table").
+- Script output: `STATUS: success`, `OUTPUTS: 5 frames`, `Done. 5 frames in .../ComfyUI/output/wan_run (files run_20261218_161506_*.png)`, `Video: .../Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
+- Script exit code: **0**. The server stopped automatically. Total time from start to exit: about 10 minutes.
+- **The fallback made the MP4.** `ffmpeg` was not on PATH; the MP4 step used the binary from `imageio_ffmpeg.get_ffmpeg_exe()` in the venv.
+- MP4 check with `imageio_ffmpeg`: file `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`, 5,575 bytes, codec `h264`, size 256×160, 24 fps, 5 frames, 0.21 s, sha256 `fec00566432f1d4f6bd935e6f80d1ac6dd9140bf268561831ccc64776ab7fd88`. The frame reader opened it without errors, so the file is playable.
+- The 5 PNG frames are kept in `ComfyUI/output/wan_run/` and the MP4 is kept at `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
+
+## Final verdict
+
+**YES — Wan 2.2 can run in Freebuff on this VM, but only as a small CPU smoke test with the GGUF + ComfyUI path.**
+
+Evidence:
+- Hardware: 4 vCPU (AMD Ryzen 7 3800X), 15 GiB RAM, no GPU, no NVIDIA driver, 32 GB disk. `torch.cuda.is_available()` is `False`.
+- The repo's own `generate.py` fails at import with `RuntimeError: Found no NVIDIA driver on your system`.
+- The GGUF model set (11.60 GB, verified) runs through ComfyUI + ComfyUI-GGUF on CPU: runs 1–5 all returned `STATUS: success`.
+- One command does the whole path: setup, generation, MP4 export, and server shutdown. Run 5: exit 0, 5 frames, 179.55 s prompt, H.264 MP4 written without `ffmpeg` on PATH, about 10 minutes total.
+- Limits: realistic sizes are not practical here. README settings for TI2V-5B (1280×704, 121 frames, 50 steps) are about 341× the per-step work of the 256×160 5-frame test, or about 2.3 hours per step; memory at full size will also exceed 15 GiB RAM (peak RSS was 10.65–11.31 GB in the tiny and medium tests). For normal use, use a 24 GB+ NVIDIA GPU machine.
 
 ## Why it is only a smoke test
 
@@ -178,22 +222,22 @@ So a real 720p video is not practical on this CPU-only 15 GiB machine, though th
 
 ## Reproduce this attempt
 
-ComfyUI is not installed now (it was removed in cleanup). The one-command script sets it up again, runs the tiny workflow, prints the frame folder, and stops the server:
+ComfyUI and `Wan2.2/.venv` are present now (rebuilt by Run 5). The one-command script sets them up if they are missing, runs the tiny workflow, prints the frame folder, makes an MP4, and stops the server:
 
 ```sh
-# from the workspace root; first run installs packages and clones ComfyUI (~45 s here)
+# from the workspace root; setup takes about 6.5 minutes from a fresh venv (Run 5)
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 \
   --prompt "A red ball bouncing on a table"
 # output frames: ComfyUI/output/wan_run/run_<timestamp>_*.png
 ```
 
-Tested here: the first run did setup in about 45 s and executed the prompt in 119.21 s. A later re-run with the environment already set up executed the prompt in 146.91 s. Both wrote 5 frames, stopped the server automatically, and exited 0. `ffmpeg` is not on PATH here, so the MP4 step is skipped and the script prints the frame folder instead.
+Tested here: the first run did setup in about 45 s and executed the prompt in 119.21 s. A later re-run with the environment already set up executed the prompt in 146.91 s. Both wrote 5 frames, stopped the server automatically, and exited 0. At that time the script had no MP4 fallback. Run 5 then ran the same command from a fresh venv with `ffmpeg` off PATH and wrote an H.264 MP4 through `imageio-ffmpeg` (exit 0).
 
 To run the artefact script (`Wan2.2/run_attempt_artifacts/submit_wan.py`) by hand, first set up ComfyUI with steps 3–6 of `RUN_ON_GPU.md` (add `--cpu` to `python main.py`), then run it with the server at `127.0.0.1:8188`.
 
 ## Cleanup after the attempt
 
-ComfyUI and the packages it added to `Wan2.2/.venv` were removed after these runs, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. The environment is back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before). Current `pip check` output: `decord 0.6.0 is not supported on this platform` (exit 1); `import decord` works, so this is a metadata note from pip, not a broken install. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
+ComfyUI and the packages it added to `Wan2.2/.venv` were removed after runs 1–4, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. Run 5 later rebuilt ComfyUI and the venv, so that pre-attempt state is no longer current. For runs 1–4, the environment was back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before). Current `pip check` output: `decord 0.6.0 is not supported on this platform` (exit 1); `import decord` works, so this is a metadata note from pip, not a broken install. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
 
 ## Note: Freebuff checkpoints and the weights
 
@@ -211,8 +255,9 @@ It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what
 
 - `Wan2.2/RUN_ATTEMPT.md` — this report
 - `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU), tested on CPU
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
-- `ComfyUI/` — installed at workspace root during the attempt, then removed in cleanup; the weights, this report, and `run_attempt_artifacts/` were kept
+- `ComfyUI/` — installed at the workspace root (git-ignored); rebuilt by Run 5 for the final test
