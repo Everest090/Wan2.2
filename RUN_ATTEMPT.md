@@ -126,6 +126,39 @@ Notes:
 - The medium test has 2.25× more latent tokens than the tiny test (1.5× pixels × 1.5× latent frames), yet the time per step did not rise. On 4 CPU cores the per-step time is dominated by fixed overhead, not by token count, at these small sizes.
 - Peak memory rose only 0.66 GB (10.65 → 11.31 GB) for the larger test. Memory is mostly the three loaded models (text encoder 6.4 GB, GGUF model 3.4 GB, VAE 2.7 GB), not the video size.
 
+## Run 4 — one-command script test (`run_gguf_comfyui.sh`)
+
+Command (from the workspace root, CPU mode):
+
+```sh
+bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 \
+  --prompt "A red ball bouncing on a table"
+```
+
+The script did the whole path: cloned ComfyUI and ComfyUI-GGUF, installed packages, pinned numpy 1.26.4 / transformers 4.51.3 / opencv-python-headless 4.11.0.86, linked the weights, started ComfyUI with `--cpu`, submitted the workflow, and stopped the server.
+
+### First test (found a script bug)
+
+- Setup took about 45 s. ComfyUI log: `Prompt executed in 119.21 seconds`.
+- ComfyUI reported `STATUS: success`, `OUTPUTS: 5 frames`, and 5 PNG frames were written.
+- But the script exited with code 2 after generation and did not print its `Done` line. Cause: it treated the output filename prefix (`wan_run/run_<timestamp>`) as a folder, so the frame count failed under `set -e`.
+- Fix: count frames with `find` in `ComfyUI/output/wan_run` using the `run_<timestamp>_*.png` pattern. Log: `run_attempt_artifacts/script_test_first_run.txt`.
+
+### Re-test after the fix
+
+- Environment already set up, so setup was skipped. ComfyUI log: `Prompt executed in 146.91 seconds`.
+- Script exit code: 0. Output lines:
+  ```
+  STATUS: success
+  OUTPUTS: 5 frames
+  [wan-run] Done. 5 frames in .../ComfyUI/output/wan_run (files run_20261218_111249_*.png)
+  [wan-run] ffmpeg not found (or single frame). Frames are in .../ComfyUI/output/wan_run (files run_20261218_111249_*.png)
+  ```
+- The server stopped automatically after the run. Log: `run_attempt_artifacts/script_test_final_run.txt`.
+- `ffmpeg` is not on PATH here, so no MP4 was made. The 5 frames were in `ComfyUI/output/wan_run/`; that folder was removed with ComfyUI in cleanup (sample frames from runs 1–3 are kept in `run_attempt_artifacts/`).
+
+After this test, ComfyUI and the 37 packages it added were removed again, and `opencv-python 4.11.0.86` was restored.
+
 ## Why it is only a smoke test
 
 README settings for TI2V-5B are 1280×704, 121 frames, 50 steps, guide scale 5.0 (two forward passes per step). Compared with the test (256×160, 5 frames):
@@ -178,7 +211,7 @@ It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what
 
 - `Wan2.2/RUN_ATTEMPT.md` — this report
 - `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU), tested on CPU
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
