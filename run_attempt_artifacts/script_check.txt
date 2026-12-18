@@ -1,0 +1,54 @@
+# bash Wan2.2/run_gguf_comfyui.sh --check
+# Date: 2026-12-18T23:24:43Z
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+FAIL package: cv2: ImportError: libGL.so.1: cannot open shared object file: No such file or directory
+FAIL package: gguf: ModuleNotFoundError: No module named 'gguf'
+FAIL package: sentencepiece: ModuleNotFoundError: No module named 'sentencepiece'
+OK   package: imageio_ffmpeg 0.8.2
+FAIL ComfyUI: not installed at /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI (run without --check to install)
+FAIL ComfyUI-GGUF node missing
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK FAILED
+# exit: 1
+
+# bash Wan2.2/run_gguf_comfyui.sh --check --gpu
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+FAIL package: cv2: ImportError: libGL.so.1: cannot open shared object file: No such file or directory
+FAIL package: gguf: ModuleNotFoundError: No module named 'gguf'
+FAIL package: sentencepiece: ModuleNotFoundError: No module named 'sentencepiece'
+OK   package: imageio_ffmpeg 0.8.2
+FAIL ComfyUI: not installed at /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI (run without --check to install)
+FAIL ComfyUI-GGUF node missing
+FAIL mode: --gpu requested but CUDA is not available (install a CUDA build of torch or use --cpu)
+[wan-run] CHECK FAILED
+# exit: 1

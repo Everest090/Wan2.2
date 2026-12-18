@@ -1,0 +1,11 @@
+# MP4 check 2026-12-18T23:25:08Z
+fec00566432f1d4f6bd935e6f80d1ac6dd9140bf268561831ccc64776ab7fd88  wan2.2_ti2v_5b_run_20261218_161506.mp4
+bytes: 5575
+ffmpeg binary: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/.venv/lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2
+Duration: 00:00:00.21, start: 0.000000, bitrate: 214 kb/s
+Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 256x160, 178 kb/s, 24 fps, 24 tbr, 12288 tbn (default)
+Stream #0:0 -> #0:0 (h264 (native) -> wrapped_avframe (native))
+Stream #0:0(und): Video: wrapped_avframe, yuv420p(progressive), 256x160, q=2-31, 200 kb/s, 24 fps, 24 tbn (default)
+frame=    5 fps=0.0 q=-0.0 Lsize=N/A time=00:00:00.20 bitrate=N/A speed=74.9x elapsed=0:00:00.00
+ffmpeg exit: 0
+decord frames: 5 shape: (160, 256, 3) frame_means: [248.07, 245.49, 240.79, 239.04, 235.28] all_identical: False

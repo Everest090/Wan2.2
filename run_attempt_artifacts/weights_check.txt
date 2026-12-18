@@ -1,0 +1,25 @@
+# Command: python3 Wan2.2/download_ti2v5b_gguf.py --check
+# Date: 2026-12-18T23:25:33Z
+[23:25:34] target: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[23:25:34] downloading diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB) from QuantStack/Wan2.2-TI2V-5B-GGUF
+[23:25:34] hashing Wan2.2-TI2V-5B-Q4_K_M.gguf ...
+[23:25:36] OK sha256 Wan2.2-TI2V-5B-Q4_K_M.gguf
+[23:25:36] downloading text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+[23:25:36] hashing umt5_xxl_fp8_e4m3fn_scaled.safetensors ...
+[23:25:41] OK sha256 umt5_xxl_fp8_e4m3fn_scaled.safetensors
+[23:25:41] downloading vae/wan2.2_vae.safetensors (1.41 GB) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+[23:25:41] hashing wan2.2_vae.safetensors ...
+[23:25:42] OK sha256 wan2.2_vae.safetensors
+[23:25:42] downloading tokenizer/spiece.model (0.00 GB) from google/umt5-xxl
+[23:25:42] hashing spiece.model ...
+[23:25:42] OK sha256 spiece.model
+[23:25:42] downloading tokenizer/tokenizer.json (0.02 GB) from google/umt5-xxl
+[23:25:42] hashing tokenizer.json ...
+[23:25:42] OK sha256 tokenizer.json
+[23:25:42] downloading tokenizer/tokenizer_config.json (0.00 GB) from google/umt5-xxl
+[23:25:42] OK size tokenizer_config.json (6841 bytes, no sha256 published)
+[23:25:42] downloading tokenizer/special_tokens_map.json (0.00 GB) from google/umt5-xxl
+[23:25:42] OK size special_tokens_map.json (6623 bytes, no sha256 published)
+[23:25:42] ALL DONE: 7 files, 11.60 GB
+# elapsed: 8.82 s
+# exit: 0

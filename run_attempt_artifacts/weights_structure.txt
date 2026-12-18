@@ -1,0 +1,12 @@
+GGUF file: Wan2.2-TI2V-5B-GGUF/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf size 3433116000
+magic: b'GGUF' version: 3 tensor_count: 825 metadata_kv_count: 3
+metadata: general.architecture = wan
+metadata: general.quantization_version = 2
+metadata: general.file_type = 15
+tensor: patch_embedding.weight dims (2, 2, 1, 48, 3072) type 0
+safetensors: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors header_json_entries 412 size 6735906897 sha256 c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68
+safetensors: vae/wan2.2_vae.safetensors header_json_entries 196 size 1409400960 sha256 e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156
+size-only file: tokenizer/tokenizer_config.json size 6841 sha256 616015e2b6c26f9a98ae3171634518d440a46260ebc1115c2596792d33827bdc is_gguf_magic False valid_json True keys 11 ['additional_special_tokens', 'bos_token', 'clean_up_tokenization_spaces', 'eos_token', 'extra_ids', 'model_max_length', 'pad_token', 'sp_model_kwargs', 'spaces_between_special_tokens', 'tokenizer_class', 'unk_token']
+size-only file: tokenizer/special_tokens_map.json size 6623 sha256 14ef492a69e59396e918521a5f8394af1acf9f8dddd47273693b2b42570dfd12 is_gguf_magic False valid_json True keys 5 ['additional_special_tokens', 'bos_token', 'eos_token', 'pad_token', 'unk_token']
+other tokenizer: tokenizer/spiece.model size 4548313 sha256 e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458 head b'\n\x0e\n\x05<pad'
+other tokenizer: tokenizer/tokenizer.json size 16853013 sha256 af904105ce1071b1202bba0059a841f4a7b85b48b6ec179c4948e3483476e0dd head b'{\n  "ver'

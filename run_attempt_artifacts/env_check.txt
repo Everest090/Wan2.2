@@ -1,0 +1,27 @@
+# Environment check 2026-12-18T23:26:14Z
+nproc: 4
+model name	: AMD Ryzen 7 3800X 8-Core Processor
+               total        used        free      shared  buff/cache   available
+Mem:           15988         502        3893           4       11913       15485
+/dev/vdc         32G   23G  8.8G  73% /workspace
+nvidia-smi: absent
+ls: cannot access '/dev/nvidia*': No such file or directory
+ffmpeg on PATH: absent
+ls: cannot access '../ComfyUI': No such file or directory
+python 3.12.3 torch 2.16.0+cu132 cuda_available False
+import cv2 FAIL ImportError libGL.so.1: cannot open shared object file: No such file or directory
+import gguf FAIL ModuleNotFoundError No module named 'gguf'
+import sentencepiece FAIL ModuleNotFoundError No module named 'sentencepiece'
+import imageio_ffmpeg OK 0.8.2
+import decord OK 0.6.0
+decord WHEEL tags: ['Tag: cp36-cp36m-manylinux2010_x86_64']
+decord RECORD top_level line: ['decord-0.6.0.dist-info/top_level.txt,sha256=8TBMC8W9caRfSBphoy47j2wFImKqCOgWKD3JVELo5e0,17']
+top_level.txt bytes: b'decord\n' len 7
+reinstalled packages listed: 60 version+import OK: 60 bad: []
+--- pip check ---
+decord 0.6.0 is not supported on this platform
+pip_check_exit=1
+--- restored 60 package lines in venv_restore_packages.txt: 60
+--- venv_freeze_current lines: 154
+--- diff current freeze vs /tmp/bench_before_freeze.txt:
+identical

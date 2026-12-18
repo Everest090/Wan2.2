@@ -1,0 +1,10 @@
+server pid 7632
+{"ok": true, "status": "success", "wall_s": 345.4, "frames": 5, "width": 768, "height": 480, "length": 5, "steps": 1}
+after run:
+[32m[INFO][0m [32mPrompt executed in 55.50 seconds[0m
+  0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [01:08<00:00, 68.66s/it]100%|██████████| 1/1 [01:08<00:00, 68.66s/it]
+100%|██████████| 1/1 [01:27<00:00, 87.78s/it]
+100%|██████████| 1/1 [01:27<00:00, 87.78s/it]
+[32m[INFO][0m [32mPrompt executed in 344.46 seconds[0m
+VmHWM:	12528656 kB
+VmRSS:	 6240808 kB
