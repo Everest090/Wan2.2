@@ -5,3 +5,13 @@ tmp_examples*
 new_checkpoint*
 batch_test*
 nohup*
+
+# Local model weights (large, never commit)
+Wan2.2-TI2V-5B-GGUF/
+
+# Python virtual environment
+.venv/
+
+# Local run logs (evidence logs in run_attempt_artifacts/ are tracked)
+*.log
+!run_attempt_repo.log
