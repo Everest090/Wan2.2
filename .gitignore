@@ -14,4 +14,6 @@ Wan2.2-TI2V-5B-GGUF/
 
 # Local run logs (evidence logs in run_attempt_artifacts/ are tracked)
 *.log
-!run_attempt_repo.log
+
+# Local run output (the Run 5 MP4 is kept on disk, not in git)
+wan2.2_ti2v_5b_run_*.mp4
