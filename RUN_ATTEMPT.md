@@ -190,7 +190,7 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --step
 - Script exit code: **0**. The server stopped automatically. Total time from start to exit: about 10 minutes.
 - **The fallback made the MP4.** `ffmpeg` was not on PATH; the MP4 step used the binary from `imageio_ffmpeg.get_ffmpeg_exe()` in the venv.
 - MP4 check with `imageio_ffmpeg`: file `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`, 5,575 bytes, codec `h264`, size 256×160, 24 fps, 5 frames, 0.21 s, sha256 `fec00566432f1d4f6bd935e6f80d1ac6dd9140bf268561831ccc64776ab7fd88`. The frame reader opened it without errors, so the file is playable.
-- The 5 PNG frames are kept in `ComfyUI/output/wan_run/` and the MP4 is kept at `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
+- The 5 PNG frames were in `ComfyUI/output/wan_run/` and were removed with ComfyUI in the final cleanup. The MP4 is kept at `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
 
 ## Final verdict
 
@@ -222,7 +222,7 @@ So a real 720p video is not practical on this CPU-only 15 GiB machine, though th
 
 ## Reproduce this attempt
 
-ComfyUI and `Wan2.2/.venv` are present now (rebuilt by Run 5). The one-command script sets them up if they are missing, runs the tiny workflow, prints the frame folder, makes an MP4, and stops the server:
+ComfyUI is not installed now (removed in the final cleanup). `Wan2.2/.venv` is present and matches the pre-Run-5 cleaned package set (see "Cleanup after the attempt"). The one-command script sets them up if they are missing, runs the tiny workflow, prints the frame folder, makes an MP4, and stops the server:
 
 ```sh
 # from the workspace root; setup takes about 6.5 minutes from a fresh venv (Run 5)
@@ -237,7 +237,18 @@ To run the artefact script (`Wan2.2/run_attempt_artifacts/submit_wan.py`) by han
 
 ## Cleanup after the attempt
 
-ComfyUI and the packages it added to `Wan2.2/.venv` were removed after runs 1–4, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. Run 5 later rebuilt ComfyUI and the venv, so that pre-attempt state is no longer current. For runs 1–4, the environment was back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before). Current `pip check` output: `decord 0.6.0 is not supported on this platform` (exit 1); `import decord` works, so this is a metadata note from pip, not a broken install. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
+ComfyUI and the packages it added to `Wan2.2/.venv` were removed after runs 1–4, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. Run 5 rebuilt ComfyUI and `.venv` from scratch, so the earlier venv was replaced. A final cleanup removed ComfyUI and 38 Run 5 packages (the 37 ComfyUI/GGUF packages plus `imageio-ffmpeg`), installed `opencv-python 4.11.0.86`, and re-pinned `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, and `contourpy 1.3.3`.
+
+Then I restored the packages that the pre-Run-5 cleaned venv had and Run 5 dropped. The source is the `pip freeze` saved at 10:40 on 2026-12-18, minus the 37 packages removed after Run 4, with the pins above. 60 packages were reinstalled, all at the saved versions: `GitPython 3.2.1`, `HyperPyYAML 1.2.3`, `ImageIO 2.38.2`, `PySocks 1.7.1`, `accelerate 1.16.0`, `antlr4-python3-runtime 4.9.3`, `anyascii 0.3.3`, `beautifulsoup4 4.15.0`, `conformer 0.3.2`, `contractions 0.1.73`, `cryptography 51.0.1`, `cycler 0.12.1`, `dashscope 2.1.7`, `decord 0.6.0`, `diffusers 0.39.0`, `easydict 1.15`, `flatbuffers 26.12.11`, `fonttools 4.69.1`, `ftfy 6.3.1`, `gdown 7.0.0`, `gitdb 4.0.12`, `httpcore 1.0.9`, `httpx-sse 0.4.3`, `httpx 0.29.0`, `hydra-core 1.3.8`, `imageio-ffmpeg 0.8.2`, `importlib_metadata 10.2.0`, `inflect 7.6.0`, `jaraco.functools 4.6.0`, `kaldifst 1.9.2`, `kiwisolver 1.5.1`, `lazy-importer 0.1.0`, `lightning-utilities 0.15.3`, `lightning 2.6.6`, `matplotlib 3.11.2`, `modelscope-hub 0.7.3`, `modelscope 1.40.3`, `more-itertools 11.2.1`, `omegaconf 2.3.1`, `onnxruntime 1.32.0`, `openai-whisper 20250625`, `pyahocorasick 2.3.1`, `pyparsing 3.3.4`, `python-dateutil 4.0.0`, `pytorch-lightning 2.6.6`, `ruamel.yaml.clib 0.2.15`, `ruamel.yaml 0.18.17`, `smmap 5.0.3`, `soupsieve 4.1.5`, `tenacity 9.2.1`, `textsearch 0.0.24`, `tiktoken 0.14.0`, `torchmetrics 1.9.0`, `typeguard 4.7.0`, `tzdata 2026.6`, `wcwidth 0.9.6`, `websocket-client 1.9.2`, `wetext 0.2.1`, `wget 3.2`, `zipp 4.1.2`. `imageio-ffmpeg` was in the pre-Run-5 cleaned venv (from the repo `requirements.txt`), so it is back too. All of them import OK.
+
+Things not reinstalled, and why:
+- The 37 ComfyUI/GGUF packages removed after Run 4 (`gguf`, `sentencepiece`, `kornia`, `alembic`, `SQLAlchemy`, `Mako`, `av`, `blake3`, `kernels`, `simpleeval`, `spandrel`, `tomlkit`, `torchsde`, `trampoline`, `truststore`, `PyOpenGL`, `httpcore2`, `httpx2`, `pydantic-settings`, `python-dotenv`, `kornia_rs`, `comfy-*`, `comfyui-*`): the pre-Run-5 cleaned venv did not have them. `kernels` also conflicts with the pinned `huggingface-hub 0.36.2`, and it is not used on CPU.
+- `flash_attn`: the repo `requirements.txt` lists it, but this machine has no CUDA, and it was not in the pre-Run-5 venv.
+- `opencv-python-headless`: replaced by `opencv-python 4.11.0.86`, as in the pre-Run-5 state. So `import cv2` fails on `libGL.so.1` again, as before.
+
+`decord 0.6.0` is installed from the official PyPI wheel `decord-0.6.0-py3-none-manylinux2010_x86_64.whl` (sha256 `51997f20be8958e23b7c4061ba45d0efcd86bffd5fe81c695d0befee0d442976`), with no changes to its files. That wheel is built for Python 3 (it loads `libdecord.so` through `ctypes`), but its own `WHEEL` file inside says `Tag: cp36-cp36m-manylinux2010_x86_64`. The metadata is wrong upstream. Because of that tag, `pip check` prints `decord 0.6.0 is not supported on this platform` and exits 1. I tested a plain reinstall of the official wheel (`pip install --force-reinstall --no-deps --no-cache-dir decord==0.6.0` from PyPI) and it has the same tag, so `pip check` can only pass if its `WHEEL` file is edited by hand. I did not keep that edit. The wheel also has a wrong `RECORD` line for `top_level.txt`: the file is `decord\n` (7 bytes, sha256 `2gcXRGxvur2Z1iLmIE4fxL6cmywVZYD__8rzDGIEZDM`), but `RECORD` says 17 bytes and a different hash. `pip check` does not report that entry. All other installed files match their `RECORD` hashes. The `pip check` error string mentions no missing or conflicting package; all other packages resolve. `import decord` works, and `decord.VideoReader` reads the Run 5 MP4 (5 frames, 160×256×3).
+
+The weights (7 files, 11.60 GB), the Run 5 MP4, and the Run 5 log were kept. Checked on 2026-12-18: no `ComfyUI/` folder, no `comfyui_server.log`, no setup marker, no package from the removed 37 is installed, no installed package has hand-edited metadata, and the installed package list matches the pre-Run-5 cleaned set (the 10:40 freeze minus the 37 removed packages, with `opencv-python 4.11.0.86` in place of `opencv-python-headless`). The only `pip check` report is the `decord` wheel tag above. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
 
 ## Note: Freebuff checkpoints and the weights
 
@@ -260,4 +271,4 @@ It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU), tested on CPU
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
-- `ComfyUI/` — installed at the workspace root (git-ignored); rebuilt by Run 5 for the final test
+- `ComfyUI/` — installed at the workspace root for runs 1–5, then removed in the final cleanup (not in git)
