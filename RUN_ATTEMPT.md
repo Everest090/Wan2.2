@@ -1,0 +1,170 @@
+# Wan2.2 run attempt on Freebuff (2026-12-18)
+
+## Verdict
+
+**Runs on this machine — but only on CPU through ComfyUI + ComfyUI-GGUF, at a tiny size and slow speed.**
+
+- The repo's own `generate.py` does **not** run here: it calls CUDA at import time and fails with `RuntimeError: Found no NVIDIA driver on your system`.
+- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced 5 image frames. Two runs both succeeded.
+
+## Machine facts (observed)
+
+| Item | Value |
+|---|---|
+| CPU | AMD Ryzen 7 3800X, 4 vCPU exposed (`nproc` = 4, x86_64) |
+| RAM / swap | 15 GiB RAM (`total 15988 MB`), swap 0 |
+| GPU | None. `/dev/nvidia*` absent, no `nvidia-smi`, no `nvcc`, no `/proc/driver/nvidia/version` |
+| CUDA | `torch.cuda.is_available()` = `False`; torch 2.16.0+cu132 (built with CUDA 13.2, no driver here) |
+| Disk | `/workspace` 32 G; 24 G free before, 11 G free after installs and runs |
+| Python | 3.12.3 in `Wan2.2/.venv` |
+| ML packages | diffusers 0.39.0, transformers 4.51.3, accelerate 1.16.0, safetensors 0.8.0, tokenizers 0.21.4, huggingface-hub 0.36.2, numpy 1.26.4, scipy 1.15.3, librosa 0.11.0, pyarrow 20.0.0, opencv-python-headless 4.11.0.86, `gguf` (installed), `flash_attn` NOT installed |
+| Runner used | ComfyUI 0.49.0 (cloned at workspace root `ComfyUI/`) + ComfyUI-GGUF custom node (city96) |
+
+## Model files (unchanged and verified intact)
+
+Location: `Wan2.2/Wan2.2-TI2V-5B-GGUF/` (11.60 GB total)
+
+| File | Bytes | Verification |
+|---|---|---|
+| `diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf` | 3,433,116,000 | size + sha256 OK |
+| `text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` | 6,735,906,897 | size + sha256 OK |
+| `vae/wan2.2_vae.safetensors` | 1,409,400,960 | size + sha256 OK |
+| `tokenizer/spiece.model` | 4,548,313 | size + sha256 OK |
+| `tokenizer/tokenizer.json` | 16,853,013 | size + sha256 OK |
+| `tokenizer/tokenizer_config.json` | 6,841 | size OK (no hash published) |
+| `tokenizer/special_tokens_map.json` | 6,623 | size OK (no hash published) |
+
+Checked again at the end of this attempt: 7 files present, 0 wrong size. `manifest.json` lists all of them.
+
+## Attempt 1 — repo `generate.py` (fails: no CUDA driver)
+
+Command (in `Wan2.2/` with `.venv` active):
+
+```sh
+python generate.py --task ti2v-5B --size 704*1280 \
+  --ckpt_dir ./Wan2.2-TI2V-5B-GGUF --offload_model True \
+  --convert_model_dtype --t5_cpu --prompt "cats boxing"
+```
+
+Observed output (saved in `Wan2.2/run_attempt_repo.log`):
+
+```
+File "wan/modules/t5.py", line 478, in T5EncoderModel
+    device=torch.cuda.current_device(),
+RuntimeError: Found no NVIDIA driver on your system.
+```
+
+Reason: `wan/modules/t5.py` hard-codes `torch.cuda.current_device()` at class definition time. Also, this script expects the original `.pth` file names, not ComfyUI GGUF names.
+
+## Attempt 2 — CPU path through ComfyUI + ComfyUI-GGUF (succeeds)
+
+Setup commands (workspace root `/workspace/chats/406f182b391d0911ba0eb80b`):
+
+```sh
+git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git
+git clone --depth 1 https://github.com/city96/ComfyUI-GGUF.git ComfyUI/custom_nodes/ComfyUI-GGUF
+source Wan2.2/.venv/bin/activate
+pip uninstall -y opencv-python
+pip install opencv-python-headless gguf
+pip install -r ComfyUI/requirements.txt
+# symlink the downloaded weights into ComfyUI model folders
+ln -sf "$PWD/Wan2.2/Wan2.2-TI2V-5B-GGUF/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf" ComfyUI/models/diffusion_models/
+ln -sf "$PWD/Wan2.2/Wan2.2-TI2V-5B-GGUF/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" ComfyUI/models/text_encoders/
+ln -sf "$PWD/Wan2.2/Wan2.2-TI2V-5B-GGUF/vae/wan2.2_vae.safetensors" ComfyUI/models/vae/
+cd ComfyUI && python main.py --cpu --listen 127.0.0.1 --port 8188
+```
+
+Environment obstacles found and fixed:
+1. `import cv2` failed (`libGL.so.1: cannot open shared object file`). Fixed by replacing `opencv-python` with `opencv-python-headless`.
+2. ComfyUI requirements upgraded numpy/transformers/huggingface-hub and broke the earlier pin. Fixed back to `numpy==1.26.4`, `transformers==4.51.3`, `huggingface-hub<2`, `tokenizers<0.22`, `opencv-python-headless==4.11.0.86`, plus scipy 1.15.3 / librosa 0.11.0 / pyarrow 20.0.0. ComfyUI still boots (`http=200`) and run 2 below succeeded under these versions.
+3. Remaining `pip check` note: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU). Everything else resolves.
+
+Workflow submitted to `POST http://127.0.0.1:8188/prompt` (script saved at `Wan2.2/run_attempt_artifacts/submit_wan.py`):
+
+`UnetLoaderGGUF` (Q4_K_M) → `ModelSamplingSD3` (shift 5.0) → `KSampler` (euler/simple, steps=2, cfg=1.0, seed=42) → `VAEDecode` → `SaveImage`
+Text: `CLIPLoader` (`umt5_xxl_fp8_e4m3fn_scaled.safetensors`, type `wan`, device `cpu`) → `CLIPTextEncode` ("A red ball bouncing on a table", negative "")
+Latent: `Wan22ImageToVideoLatent` 256×160, length 5, batch 1.
+
+### Run 1 (before re-pinning packages)
+
+- Status: `success`, `completed: True`
+- ComfyUI log: `Prompt executed in 137.32 seconds`
+- Text encoder: `WanTEModel loaded completely; 6419.48 MB loaded ... dtype: torch.float16` on CPU
+- Diffusion model: `gguf qtypes: F16 (524), Q4_K (210), Q6_K (90), F32 (1)`, `loaded completely; 3358.02 MB`
+- Sampling: `100%|██████████| 2/2 [00:48<00:00, 24.41s/it]` (about 24.4 s per denoise step)
+- VAE: `WanVAE loaded completely; 2688.17 MB`
+- Memory: ComfyUI process RSS peaked at 10.65 GB; `free` showed ~8.4 GiB still available during the run
+- Output: `ComfyUI/output/wan_attempt/tiny_00001_.png` … `tiny_00005_.png`, each 256×160 RGB
+
+### Run 2 (after re-pinning to numpy 1.26.4 / transformers 4.51.3)
+
+- Status: `success`, `completed: True`
+- ComfyUI log: `Prompt executed in 118.06 seconds`
+- Output: `ComfyUI/output/wan_attempt/tiny_00006_.png` … `tiny_00010_.png`
+- A sample frame is saved at `Wan2.2/run_attempt_artifacts/sample_frame_final_env.png`. It is blurry colour content, as expected from 2 steps at 256×160.
+
+## Run 3 — larger CPU test (320×192, 9 frames, 4 steps)
+
+Same ComfyUI CPU setup and same workflow as run 2, only the size changed (script saved at `Wan2.2/run_attempt_artifacts/submit_wan_big.py`, log at `run_attempt_artifacts/comfy3.log`).
+
+- Status: `success`, `completed: True`
+- ComfyUI log: `Prompt executed in 173.96 seconds`
+- Sampling: `100%|██████████| 4/4 [01:23<00:00, 20.92s/it]` (about 20.9 s per step, 83.7 s for 4 steps)
+- Memory: ComfyUI process RSS peaked at 11.31 GB; `free` showed 8.2–9.4 GiB still available during the run
+- Output: `ComfyUI/output/wan_attempt/medium_00001_.png` … `medium_00009_.png`, each 320×192 RGB
+- Sample frame: `Wan2.2/run_attempt_artifacts/sample_frame_medium_320x192.png`
+
+### Scaling seen on this machine
+
+| Test | Size | Frames | Steps | Total time | Time per step | Peak RSS |
+|---|---|---|---|---|---|---|
+| Tiny (run 2) | 256×160 | 5 | 2 | 118.06 s | 24.4 s | 10.65 GB |
+| Medium (run 3) | 320×192 | 9 | 4 | 173.96 s | 20.9 s | 11.31 GB |
+
+Notes:
+- Total time grows mostly with the number of steps. About 65–70 s of each run is fixed cost (loading and running the text encoder before sampling starts).
+- The medium test has 2.25× more latent tokens than the tiny test (1.5× pixels × 1.5× latent frames), yet the time per step did not rise. On 4 CPU cores the per-step time is dominated by fixed overhead, not by token count, at these small sizes.
+- Peak memory rose only 0.66 GB (10.65 → 11.31 GB) for the larger test. Memory is mostly the three loaded models (text encoder 6.4 GB, GGUF model 3.4 GB, VAE 2.7 GB), not the video size.
+
+## Why it is only a smoke test
+
+README settings for TI2V-5B are 1280×704, 121 frames, 50 steps, guide scale 5.0 (two forward passes per step). Compared with the test (256×160, 5 frames):
+
+- spatial tokens: (1280×704) / (256×160) = 22×
+- latent time steps: (121−1)/4+1 = 31 vs (5−1)/4+1 = 2 → 15.5×
+- per-step cost estimate: about 22 × 15.5 ≈ 341× → about 2.3 hours per step single pass, roughly 116 hours for 50 steps; with CFG (2 passes) roughly double that
+- memory at full size will also exceed 15 GiB RAM (the tiny run already peaked at 10.65 GB RSS)
+
+So a real 720p video is not practical on this CPU-only 15 GiB machine, though the model does load and generate on it.
+
+## Minimal requirements for normal use
+
+- **NVIDIA GPU with a driver** (no GPU present here). TI2V-5B official README: ≥24 GB VRAM (e.g. RTX 4090) for 720p; A14B models: ≥80 GB VRAM or 8 GPUs with FSDP + Ulysses.
+- For the repo's `generate.py` path: CUDA toolkit to build `flash_attn`, and the official 34.2 GB `Wan-AI/Wan2.2-TI2V-5B` weights.
+- For this GGUF path: the files already downloaded here (11.60 GB) plus ComfyUI, ComfyUI-GGUF, and an NVIDIA GPU.
+
+## Reproduce this attempt
+
+```sh
+# 1) start ComfyUI on CPU (venv already prepared)
+cd /workspace/chats/406f182b391d0911ba0eb80b
+source Wan2.2/.venv/bin/activate
+cd ComfyUI && python main.py --cpu --listen 127.0.0.1 --port 8188
+
+# 2) in another shell, submit the tiny workflow and wait for the result
+source Wan2.2/.venv/bin/activate
+python Wan2.2/run_attempt_artifacts/submit_wan.py
+# output frames: ComfyUI/output/wan_attempt/tiny_*.png
+```
+
+## Cleanup after the attempt
+
+ComfyUI and the packages it added to `Wan2.2/.venv` were removed after these runs. The environment is back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before), and `pip check` reports no broken requirements. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, redo steps 3–6 of `RUN_ON_GPU.md` (or the CPU variant with `--cpu`).
+
+## Artifacts kept
+
+- `Wan2.2/RUN_ATTEMPT.md` — this report
+- `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, ComfyUI logs and run logs for all three runs, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json` (untouched)
+- `ComfyUI/` — runner installed at workspace root (86 MB plus packages in `Wan2.2/.venv`)

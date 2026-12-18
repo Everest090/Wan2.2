@@ -1,0 +1,81 @@
+SUBMITTED: {'prompt_id': 'f4d784f8-609d-415b-940d-ab41c5800062', 'number': 0, 'node_errors': {}}
+waiting 5s ...
+waiting 10s ...
+waiting 15s ...
+waiting 20s ...
+waiting 25s ...
+waiting 30s ...
+waiting 35s ...
+waiting 40s ...
+waiting 45s ...
+waiting 50s ...
+waiting 55s ...
+waiting 60s ...
+waiting 65s ...
+waiting 70s ...
+waiting 75s ...
+waiting 80s ...
+waiting 85s ...
+waiting 90s ...
+waiting 95s ...
+waiting 100s ...
+waiting 105s ...
+waiting 110s ...
+waiting 115s ...
+STATUS: {'status_str': 'success', 'completed': True, 'messages': [['execution_start', {'prompt_id': 'f4d784f8-609d-415b-940d-ab41c5800062', 'timestamp': 1797589644942}], ['execution_cached', {'nodes': [], 'prompt_id': 'f4d784f8-609d-415b-940d-ab41c5800062', 'timestamp': 1797589644943}], ['execution_success', {'prompt_id': 'f4d784f8-609d-415b-940d-ab41c5800062', 'timestamp': 1797589762997}]]}
+OUTPUTS: {
+ "10": {
+  "images": [
+   {
+    "filename": "tiny_00006_.png",
+    "subfolder": "wan_attempt",
+    "type": "output",
+    "metadata": {
+     "kind": "image",
+     "width": 256,
+     "height": 160
+    }
+   },
+   {
+    "filename": "tiny_00007_.png",
+    "subfolder": "wan_attempt",
+    "type": "output",
+    "metadata": {
+     "kind": "image",
+     "width": 256,
+     "height": 160
+    }
+   },
+   {
+    "filename": "tiny_00008_.png",
+    "subfolder": "wan_attempt",
+    "type": "output",
+    "metadata": {
+     "kind": "image",
+     "width": 256,
+     "height": 160
+    }
+   },
+   {
+    "filename": "tiny_00009_.png",
+    "subfolder": "wan_attempt",
+    "type": "output",
+    "metadata": {
+     "kind": "image",
+     "width": 256,
+     "height": 160
+    }
+   },
+   {
+    "filename": "tiny_00010_.png",
+    "subfolder": "wan_attempt",
+    "type": "output",
+    "metadata": {
+     "kind": "image",
+     "width": 256,
+     "height": 160
+    }
+   }
+  ]
+ }
+}
