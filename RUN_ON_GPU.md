@@ -3,6 +3,23 @@
 This uses the GGUF weights and ComfyUI + ComfyUI-GGUF setup from this chat.
 Tested on CPU here; the GPU steps below are the same commands without `--cpu`.
 
+## One-command option
+
+`run_gguf_comfyui.sh` does steps 1–6 below for you (downloads weights if missing, sets up the venv and ComfyUI, links the weights, starts the server, submits the job, stops the server) on CPU or GPU:
+
+```sh
+# GPU (auto-detects CUDA; use --gpu to force it)
+bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
+
+# smaller/faster settings
+bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
+
+# CPU smoke test (same as the test runs)
+bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
+```
+
+Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. The manual steps below remain for reference.
+
 ## Needs
 
 - NVIDIA GPU with 24 GB VRAM or more (for example RTX 4090) and a working driver (`nvidia-smi` must work).

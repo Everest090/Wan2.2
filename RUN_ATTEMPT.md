@@ -5,7 +5,7 @@
 **Runs on this machine — but only on CPU through ComfyUI + ComfyUI-GGUF, at a tiny size and slow speed.**
 
 - The repo's own `generate.py` does **not** run here: it calls CUDA at import time and fails with `RuntimeError: Found no NVIDIA driver on your system`.
-- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced 5 image frames. Two runs both succeeded.
+- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames. Four CPU runs succeeded in total: runs 1–3 are recorded below, plus two more tests of the one-command script (`run_gguf_comfyui.sh`, 256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run).
 
 ## Machine facts (observed)
 
@@ -15,10 +15,10 @@
 | RAM / swap | 15 GiB RAM (`total 15988 MB`), swap 0 |
 | GPU | None. `/dev/nvidia*` absent, no `nvidia-smi`, no `nvcc`, no `/proc/driver/nvidia/version` |
 | CUDA | `torch.cuda.is_available()` = `False`; torch 2.16.0+cu132 (built with CUDA 13.2, no driver here) |
-| Disk | `/workspace` 32 G; 24 G free before, 11 G free after installs and runs |
+| Disk | `/workspace` 32 G; 24 G free before, 11 G free during the runs, 12 G free after cleanup |
 | Python | 3.12.3 in `Wan2.2/.venv` |
-| ML packages | diffusers 0.39.0, transformers 4.51.3, accelerate 1.16.0, safetensors 0.8.0, tokenizers 0.21.4, huggingface-hub 0.36.2, numpy 1.26.4, scipy 1.15.3, librosa 0.11.0, pyarrow 20.0.0, opencv-python-headless 4.11.0.86, `gguf` (installed), `flash_attn` NOT installed |
-| Runner used | ComfyUI 0.49.0 (cloned at workspace root `ComfyUI/`) + ComfyUI-GGUF custom node (city96) |
+| ML packages (during the runs) | diffusers 0.39.0, transformers 4.51.3, accelerate 1.16.0, safetensors 0.8.0, tokenizers 0.21.4, huggingface-hub 0.36.2, numpy 1.26.4, scipy 1.15.3, librosa 0.11.0, pyarrow 20.0.0, opencv-python-headless 4.11.0.86, `gguf` (installed), `flash_attn` NOT installed. After cleanup: `gguf` and the ComfyUI packages are gone, and `opencv-python 4.11.0.86` is back |
+| Runner used | ComfyUI 0.49.0 (cloned at workspace root `ComfyUI/` for the attempt; removed after cleanup) + ComfyUI-GGUF custom node (city96) |
 
 ## Model files (unchanged and verified intact)
 
@@ -34,7 +34,7 @@ Location: `Wan2.2/Wan2.2-TI2V-5B-GGUF/` (11.60 GB total)
 | `tokenizer/tokenizer_config.json` | 6,841 | size OK (no hash published) |
 | `tokenizer/special_tokens_map.json` | 6,623 | size OK (no hash published) |
 
-Checked again at the end of this attempt: 7 files present, 0 wrong size. `manifest.json` lists all of them.
+Re-verified on 2026-12-18 by running `python3 Wan2.2/download_ti2v5b_gguf.py` against the files already on disk: exit 0 in 23 s, all 7 files present with the listed sizes, and all 5 published SHA-256 hashes matched. No weight file was modified (only `manifest.json` was rewritten with identical content). `manifest.json` lists all 7 files.
 
 ## Attempt 1 — repo `generate.py` (fails: no CUDA driver)
 
@@ -77,7 +77,7 @@ cd ComfyUI && python main.py --cpu --listen 127.0.0.1 --port 8188
 Environment obstacles found and fixed:
 1. `import cv2` failed (`libGL.so.1: cannot open shared object file`). Fixed by replacing `opencv-python` with `opencv-python-headless`.
 2. ComfyUI requirements upgraded numpy/transformers/huggingface-hub and broke the earlier pin. Fixed back to `numpy==1.26.4`, `transformers==4.51.3`, `huggingface-hub<2`, `tokenizers<0.22`, `opencv-python-headless==4.11.0.86`, plus scipy 1.15.3 / librosa 0.11.0 / pyarrow 20.0.0. ComfyUI still boots (`http=200`) and run 2 below succeeded under these versions.
-3. Remaining `pip check` note: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU). Everything else resolves.
+3. During the attempt, the remaining `pip check` note was: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU). Everything else resolved. (`kernels` was removed in cleanup.)
 
 Workflow submitted to `POST http://127.0.0.1:8188/prompt` (script saved at `Wan2.2/run_attempt_artifacts/submit_wan.py`):
 
@@ -145,26 +145,41 @@ So a real 720p video is not practical on this CPU-only 15 GiB machine, though th
 
 ## Reproduce this attempt
 
-```sh
-# 1) start ComfyUI on CPU (venv already prepared)
-cd /workspace/chats/406f182b391d0911ba0eb80b
-source Wan2.2/.venv/bin/activate
-cd ComfyUI && python main.py --cpu --listen 127.0.0.1 --port 8188
+ComfyUI is not installed now (it was removed in cleanup). The one-command script sets it up again, runs the tiny workflow, prints the frame folder, and stops the server:
 
-# 2) in another shell, submit the tiny workflow and wait for the result
-source Wan2.2/.venv/bin/activate
-python Wan2.2/run_attempt_artifacts/submit_wan.py
-# output frames: ComfyUI/output/wan_attempt/tiny_*.png
+```sh
+# from the workspace root; first run installs packages and clones ComfyUI (~45 s here)
+bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 \
+  --prompt "A red ball bouncing on a table"
+# output frames: ComfyUI/output/wan_run/run_<timestamp>_*.png
 ```
+
+Tested here: the first run did setup in about 45 s and executed the prompt in 119.21 s. A later re-run with the environment already set up executed the prompt in 146.91 s. Both wrote 5 frames, stopped the server automatically, and exited 0. `ffmpeg` is not on PATH here, so the MP4 step is skipped and the script prints the frame folder instead.
+
+To run the artefact script (`Wan2.2/run_attempt_artifacts/submit_wan.py`) by hand, first set up ComfyUI with steps 3–6 of `RUN_ON_GPU.md` (add `--cpu` to `python main.py`), then run it with the server at `127.0.0.1:8188`.
 
 ## Cleanup after the attempt
 
-ComfyUI and the packages it added to `Wan2.2/.venv` were removed after these runs. The environment is back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before), and `pip check` reports no broken requirements. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, redo steps 3–6 of `RUN_ON_GPU.md` (or the CPU variant with `--cpu`).
+ComfyUI and the packages it added to `Wan2.2/.venv` were removed after these runs, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. The environment is back to the pre-attempt state: `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, `opencv-python 4.11.0.86` (so `import cv2` fails on `libGL.so.1` again, as before). Current `pip check` output: `decord 0.6.0 is not supported on this platform` (exit 1); `import decord` works, so this is a metadata note from pip, not a broken install. The weights, this report, and the logs/frames in `run_attempt_artifacts/` were kept. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
+
+## Note: Freebuff checkpoints and the weights
+
+Freebuff checkpoints keep at most 4 GiB. The downloaded `Wan2.2-TI2V-5B-GGUF/` folder is 11.6 GB, and its largest file is 6.7 GB, so the weights will not survive a workspace restore (and they are git-ignored, so a git clone does not bring them back either). The same is true for `Wan2.2/.venv`.
+
+To restore them after a restore or on a fresh copy, run the download script (needs Python 3 only, and about 12 GB free disk if the files are missing):
+
+```sh
+python3 Wan2.2/download_ti2v5b_gguf.py
+```
+
+It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what is missing or has the wrong size, verifies the size of every file, checks SHA-256 for the 5 files that have a published hash, and rewrites `manifest.json`. Existing intact files are not downloaded again — the log line `downloading <file>` is printed before each check even when the transfer is skipped. Running it on the current workspace finished in 23 s, changed no weight file, and rewrote `manifest.json` with identical content. Then recreate the environment with `bash Wan2.2/run_gguf_comfyui.sh --cpu` (or `--gpu`) or the steps in `RUN_ON_GPU.md`.
 
 ## Artifacts kept
 
 - `Wan2.2/RUN_ATTEMPT.md` — this report
 - `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, ComfyUI logs and run logs for all three runs, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
-- `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json` (untouched)
-- `ComfyUI/` — runner installed at workspace root (86 MB plus packages in `Wan2.2/.venv`)
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
+- `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU), tested on CPU
+- `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
+- `ComfyUI/` — installed at workspace root during the attempt, then removed in cleanup; the weights, this report, and `run_attempt_artifacts/` were kept

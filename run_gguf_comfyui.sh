@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# One-command setup + run for Wan2.2-TI2V-5B (GGUF) with ComfyUI.
+# Works on CPU or NVIDIA GPU. Replaces the manual steps in RUN_ON_GPU.md.
+#
+# Examples:
+#   bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
+#   bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
+#   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../Wan2.2
+WORKSPACE="$(dirname "$SCRIPT_DIR")"
+WEIGHTS_DIR="$SCRIPT_DIR/Wan2.2-TI2V-5B-GGUF"
+VENV="$SCRIPT_DIR/.venv"
+COMFY="$WORKSPACE/ComfyUI"
+MARKER="$VENV/.wan_comfyui_ready"
+
+MODE="auto"          # auto | cpu | gpu
+PROMPT="Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage."
+WIDTH=1280
+HEIGHT=704
+LENGTH=121
+STEPS=50
+CFG=5.0
+SHIFT=5.0
+SEED=42
+PORT=8188
+KEEP_SERVER=0
+FORCE_SETUP=0
+
+usage() {
+  cat <<'EOF'
+Usage: run_gguf_comfyui.sh [options]
+  --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
+  --prompt TEXT        Text prompt
+  --width N            Video width  (default 1280, must be a multiple of 32)
+  --height N           Video height (default 704, must be a multiple of 32)
+  --length N           Frame count (default 121, must be 4n+1)
+  --steps N            Sampling steps (default 50)
+  --cfg F              Classifier-free guidance scale (default 5.0)
+  --shift F            Sampling shift (default 5.0)
+  --seed N             Random seed (default 42)
+  --port N             ComfyUI port (default 8188)
+  --keep-server        Leave ComfyUI running after the run
+  --force-setup        Reinstall Python packages and re-clone ComfyUI
+  -h, --help           Show this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cpu) MODE="cpu" ;;
+    --gpu) MODE="gpu" ;;
+    --prompt) PROMPT="$2"; shift ;;
+    --width) WIDTH="$2"; shift ;;
+    --height) HEIGHT="$2"; shift ;;
+    --length) LENGTH="$2"; shift ;;
+    --steps) STEPS="$2"; shift ;;
+    --cfg) CFG="$2"; shift ;;
+    --shift) SHIFT="$2"; shift ;;
+    --seed) SEED="$2"; shift ;;
+    --port) PORT="$2"; shift ;;
+    --keep-server) KEEP_SERVER=1 ;;
+    --force-setup) FORCE_SETUP=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
+  esac
+  shift
+done
+
+log() { echo "[wan-run] $*"; }
+
+for tool in python3 git curl; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
+done
+
+# ---------- 1. weights ----------
+if [ ! -f "$WEIGHTS_DIR/manifest.json" ]; then
+  log "Weights not found. Downloading Wan2.2-TI2V-5B GGUF set (11.6 GB) ..."
+  python3 "$SCRIPT_DIR/download_ti2v5b_gguf.py"
+fi
+log "Weights: $WEIGHTS_DIR"
+
+# ---------- 2. Python environment ----------
+if [ ! -x "$VENV/bin/python" ]; then
+  log "Creating virtual environment at $VENV ..."
+  python3 -m venv "$VENV"
+fi
+# shellcheck disable=SC1091
+source "$VENV/bin/activate"
+
+# ---------- 3. ComfyUI + packages ----------
+if [ ! -f "$MARKER" ] || [ "$FORCE_SETUP" = "1" ]; then
+  log "Installing Python packages and ComfyUI (first run only) ..."
+  pip install -q --upgrade pip
+  pip install -q torch torchvision torchaudio
+  if [ ! -d "$COMFY/.git" ]; then
+    git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git "$COMFY"
+  fi
+  if [ ! -d "$COMFY/custom_nodes/ComfyUI-GGUF/.git" ]; then
+    git clone --depth 1 https://github.com/city96/ComfyUI-GGUF.git "$COMFY/custom_nodes/ComfyUI-GGUF"
+  fi
+  pip install -q gguf sentencepiece protobuf
+  pip install -q -r "$COMFY/requirements.txt"
+  # ComfyUI requirements may upgrade these; pin back to the versions the Wan repo expects.
+  pip uninstall -y opencv-python opencv-python-headless >/dev/null 2>&1 || true
+  pip install -q "opencv-python-headless==4.11.0.86" "numpy==1.26.4" "transformers==4.51.3" \
+    "huggingface-hub<2" "tokenizers<0.22" "scipy<1.16" "librosa<1.0" "pyarrow<21" "contourpy<1.4"
+  touch "$MARKER"
+  log "Setup done."
+else
+  log "Environment already set up (use --force-setup to redo)."
+fi
+
+# ---------- 4. link weights into ComfyUI ----------
+mkdir -p "$COMFY/models/diffusion_models" "$COMFY/models/text_encoders" "$COMFY/models/vae"
+ln -sfn "$WEIGHTS_DIR/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf" "$COMFY/models/diffusion_models/"
+ln -sfn "$WEIGHTS_DIR/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "$COMFY/models/text_encoders/"
+ln -sfn "$WEIGHTS_DIR/vae/wan2.2_vae.safetensors" "$COMFY/models/vae/"
+
+# ---------- 5. pick CPU or GPU ----------
+if [ "$MODE" = "auto" ]; then
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 \
+     && python -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)" >/dev/null 2>&1; then
+    MODE="gpu"
+  else
+    MODE="cpu"
+  fi
+fi
+if [ "$MODE" = "gpu" ]; then
+  if ! python -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)"; then
+    echo "GPU mode requested, but torch.cuda.is_available() is False." >&2
+    echo "Install a CUDA build of torch, e.g.:" >&2
+    echo "  pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128" >&2
+    exit 1
+  fi
+fi
+log "Mode: $MODE"
+
+# ---------- 6. start ComfyUI ----------
+SERVER_PID=""
+SERVER_LOG="$SCRIPT_DIR/comfyui_server.log"
+cleanup() {
+  if [ -n "$SERVER_PID" ] && [ "$KEEP_SERVER" = "0" ]; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+if curl -s -o /dev/null "http://127.0.0.1:$PORT/system_stats"; then
+  log "ComfyUI already running on port $PORT; reusing it."
+else
+  log "Starting ComfyUI on port $PORT (log: $SERVER_LOG) ..."
+  SERVER_ARGS=(--listen 127.0.0.1 --port "$PORT")
+  if [ "$MODE" = "cpu" ]; then SERVER_ARGS+=(--cpu); fi
+  ( cd "$COMFY" && exec python main.py "${SERVER_ARGS[@]}" ) > "$SERVER_LOG" 2>&1 &
+  SERVER_PID=$!
+  for _ in $(seq 1 90); do
+    if curl -s -o /dev/null "http://127.0.0.1:$PORT/system_stats"; then break; fi
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      echo "ComfyUI exited during startup. Last log lines:" >&2
+      tail -n 20 "$SERVER_LOG" >&2
+      exit 1
+    fi
+    sleep 2
+  done
+  curl -s -o /dev/null "http://127.0.0.1:$PORT/system_stats" || { echo "ComfyUI did not start in time." >&2; tail -n 20 "$SERVER_LOG" >&2; exit 1; }
+fi
+
+# ---------- 7. submit workflow and wait ----------
+RUN_PREFIX="wan_run/run_$(date +%Y%m%d_%H%M%S)"
+log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}"
+
+WAN_SERVER="http://127.0.0.1:$PORT" WAN_PROMPT="$PROMPT" WAN_WIDTH="$WIDTH" WAN_HEIGHT="$HEIGHT" \
+WAN_LENGTH="$LENGTH" WAN_STEPS="$STEPS" WAN_CFG="$CFG" WAN_SHIFT="$SHIFT" WAN_SEED="$SEED" \
+WAN_PREFIX="$RUN_PREFIX" python - <<'PYEOF'
+import json, os, sys, time, urllib.error, urllib.request, uuid
+
+e = os.environ
+prompt = {
+    "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "Wan2.2-TI2V-5B-Q4_K_M.gguf"}},
+    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan"}},
+    "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}},
+    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": e["WAN_PROMPT"], "clip": ["2", 0]}},
+    "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
+    "6": {"class_type": "Wan22ImageToVideoLatent", "inputs": {
+        "vae": ["3", 0], "width": int(e["WAN_WIDTH"]), "height": int(e["WAN_HEIGHT"]),
+        "length": int(e["WAN_LENGTH"]), "batch_size": 1}},
+    "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": float(e["WAN_SHIFT"])}},
+    "8": {"class_type": "KSampler", "inputs": {
+        "model": ["7", 0], "seed": int(e["WAN_SEED"]), "steps": int(e["WAN_STEPS"]),
+        "cfg": float(e["WAN_CFG"]), "sampler_name": "euler", "scheduler": "simple",
+        "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0], "denoise": 1.0}},
+    "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}},
+    "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": e["WAN_PREFIX"]}},
+}
+server = e["WAN_SERVER"]
+body = json.dumps({"prompt": prompt, "client_id": str(uuid.uuid4())}).encode()
+req = urllib.request.Request(f"{server}/prompt", data=body, headers={"Content-Type": "application/json"})
+try:
+    out = json.loads(urllib.request.urlopen(req, timeout=60).read())
+except urllib.error.HTTPError as err:
+    print("SUBMIT REJECTED:", err.code, err.read().decode()[:2000], flush=True)
+    sys.exit(1)
+print("SUBMITTED:", out.get("prompt_id"), flush=True)
+pid = out["prompt_id"]
+t0 = time.time()
+while time.time() - t0 < 6 * 3600:
+    time.sleep(10)
+    try:
+        h = json.loads(urllib.request.urlopen(f"{server}/history/{pid}", timeout=30).read())
+    except Exception as err:
+        print("poll error:", err, flush=True)
+        continue
+    if pid in h:
+        rec = h[pid]
+        status = rec.get("status", {})
+        print("STATUS:", status.get("status_str"), flush=True)
+        failed = False
+        for m in status.get("messages", []):
+            if m[0] in ("execution_error", "execution_interrupted"):
+                print("ERROR EVENT:", m[0], json.dumps(m[1])[:2500], flush=True)
+                failed = True
+        files = [i["filename"] for o in rec.get("outputs", {}).values() for i in o.get("images", [])]
+        print(f"OUTPUTS: {len(files)} frames", flush=True)
+        if failed or status.get("status_str") != "success":
+            sys.exit(1)
+        break
+    print(f"waiting {int(time.time() - t0)}s ...", flush=True)
+else:
+    print("TIMEOUT waiting for prompt", flush=True)
+    sys.exit(1)
+PYEOF
+
+RUN_BASE="$(basename "$RUN_PREFIX")"
+OUT_DIR="$COMFY/output/$(dirname "$RUN_PREFIX")"
+FRAMES=$(find "$OUT_DIR" -maxdepth 1 -name "${RUN_BASE}_*.png" 2>/dev/null | wc -l | tr -d ' ')
+log "Done. $FRAMES frames in $OUT_DIR (files ${RUN_BASE}_*.png)"
+
+# ---------- 8. optional MP4 ----------
+if [ "$FRAMES" -gt 1 ] && command -v ffmpeg >/dev/null 2>&1; then
+  MP4="$SCRIPT_DIR/wan2.2_ti2v_5b_${RUN_BASE}.mp4"
+  ffmpeg -y -loglevel error -framerate 24 -pattern_type glob -i "$OUT_DIR/${RUN_BASE}_*.png" \
+    -c:v libx264 -pix_fmt yuv420p -crf 18 "$MP4" && log "Video: $MP4"
+else
+  log "ffmpeg not found (or single frame). Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
+fi
