@@ -27,6 +27,7 @@ SEED=42
 PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
+CHECK=0
 
 usage() {
   cat <<'EOF'
@@ -43,6 +44,7 @@ Usage: run_gguf_comfyui.sh [options]
   --port N             ComfyUI port (default 8188)
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
+  --check              Verify weights, packages, and CPU/GPU mode, then exit
   -h, --help           Show this help
 EOF
 }
@@ -62,6 +64,7 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift ;;
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
+    --check) CHECK=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
@@ -73,6 +76,103 @@ log() { echo "[wan-run] $*"; }
 for tool in python3 git curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
+
+# ---------- check mode: verify only, change nothing ----------
+if [ "$CHECK" = "1" ]; then
+  FAIL=0
+  log "Check mode: verifying weights, packages, and mode (no installs, no server, no generation)."
+
+  # weights against manifest.json
+  if [ -f "$WEIGHTS_DIR/manifest.json" ]; then
+    python3 - "$WEIGHTS_DIR" <<'PYEOF' || FAIL=1
+import hashlib, json, os, sys
+root = sys.argv[1]
+man = json.load(open(os.path.join(root, "manifest.json")))
+bad = 0
+total = 0
+for f in man["files"]:
+    p = os.path.join(root, f["local_path"])
+    if not os.path.exists(p):
+        print(f"FAIL weights: missing {f['local_path']}"); bad += 1; continue
+    sz = os.path.getsize(p)
+    if sz != f["size_bytes"]:
+        print(f"FAIL weights: size {f['local_path']} got {sz} expected {f['size_bytes']}"); bad += 1; continue
+    if f.get("sha256"):
+        h = hashlib.sha256()
+        with open(p, "rb") as fh:
+            for b in iter(lambda: fh.read(8 << 20), b""):
+                h.update(b)
+        if h.hexdigest() != f["sha256"]:
+            print(f"FAIL weights: sha256 mismatch {f['local_path']}"); bad += 1; continue
+    total += sz
+    print(f"OK   weights: {f['local_path']} ({sz/1e9:.2f} GB)")
+print(f"OK   weights total: {total/1e9:.2f} GB, {len(man['files'])} files")
+sys.exit(1 if bad else 0)
+PYEOF
+  else
+    echo "FAIL weights: $WEIGHTS_DIR/manifest.json not found (run without --check to download)"
+    FAIL=1
+  fi
+
+  # Python packages in the venv
+  if [ -x "$VENV/bin/python" ]; then
+    "$VENV/bin/python" - <<'PYEOF' || FAIL=1
+import importlib, sys
+mods = ["torch", "torchvision", "torchaudio", "diffusers", "transformers", "tokenizers",
+        "accelerate", "safetensors", "numpy", "cv2", "gguf", "sentencepiece"]
+bad = 0
+for name in mods:
+    try:
+        m = importlib.import_module(name)
+        print(f"OK   package: {name} {getattr(m, '__version__', '')}")
+    except Exception as e:
+        print(f"FAIL package: {name}: {type(e).__name__}: {e}"); bad += 1
+sys.exit(1 if bad else 0)
+PYEOF
+  else
+    echo "FAIL venv: $VENV not found (run without --check to create it)"
+    FAIL=1
+  fi
+
+  # ComfyUI and the GGUF node
+  if [ -d "$COMFY/.git" ]; then
+    log "OK   ComfyUI: $COMFY"
+  else
+    echo "FAIL ComfyUI: not installed at $COMFY (run without --check to install)"
+    FAIL=1
+  fi
+  if [ -d "$COMFY/custom_nodes/ComfyUI-GGUF" ]; then
+    log "OK   ComfyUI-GGUF node present"
+  else
+    echo "FAIL ComfyUI-GGUF node missing"
+    FAIL=1
+  fi
+
+  # CPU or GPU mode
+  GPU_OK=0
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 \
+     && [ -x "$VENV/bin/python" ] \
+     && "$VENV/bin/python" -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)" >/dev/null 2>&1; then
+    GPU_OK=1
+  fi
+  if [ "$GPU_OK" = "1" ]; then
+    "$VENV/bin/python" -c "import torch; p=torch.cuda.get_device_properties(0); print(f'OK   GPU: {p.name}, {p.total_memory/2**30:.1f} GiB VRAM')"
+    log "OK   mode: GPU available"
+  elif [ "$MODE" = "gpu" ]; then
+    echo "FAIL mode: --gpu requested but CUDA is not available (install a CUDA build of torch or use --cpu)"
+    FAIL=1
+  else
+    log "OK   mode: CPU (no usable NVIDIA GPU detected)"
+  fi
+
+  if [ "$FAIL" = "0" ]; then
+    log "CHECK PASSED"
+    exit 0
+  else
+    log "CHECK FAILED"
+    exit 1
+  fi
+fi
 
 # ---------- 1. weights ----------
 if [ ! -f "$WEIGHTS_DIR/manifest.json" ]; then

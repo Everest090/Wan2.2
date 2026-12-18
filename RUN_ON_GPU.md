@@ -16,6 +16,9 @@ bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --ste
 
 # CPU smoke test (same as the test runs)
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
+
+# verify weights, packages, and CPU/GPU mode only (no installs, no generation)
+bash Wan2.2/run_gguf_comfyui.sh --check
 ```
 
 Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. The manual steps below remain for reference.
