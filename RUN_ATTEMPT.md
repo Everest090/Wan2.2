@@ -17,7 +17,7 @@
 | RAM / swap | 15 GiB RAM (`total 15988 MB`), swap 0 |
 | GPU | None. `/dev/nvidia*` absent, no `nvidia-smi`, no `nvcc`, no `/proc/driver/nvidia/version` |
 | CUDA | `torch.cuda.is_available()` = `False`; torch 2.16.0+cu132 (built with CUDA 13.2, no driver here) |
-| Disk | `/workspace` 32 G; 24 G free before, 11 G free during the runs, 12 G free after cleanup |
+| Disk | `/workspace` 32 G; 24 G free before, 11 G free during the runs, 12 G free after cleanup (then-observed `df` values); 8.8 G free at the last check on 2026-12-18 (`run_attempt_artifacts/env_check.txt`) |
 | Python | 3.12.3 in `Wan2.2/.venv` |
 | ML packages (during the runs) | diffusers 0.39.0, transformers 4.51.3, accelerate 1.16.0, safetensors 0.8.0, tokenizers 0.21.4, huggingface-hub 0.36.2, numpy 1.26.4, scipy 1.15.3, librosa 0.11.0, pyarrow 20.0.0, opencv-python-headless 4.11.0.86, `gguf` (installed), `flash_attn` NOT installed. After cleanup: `gguf` and the ComfyUI packages are gone, and `opencv-python 4.11.0.86` is back |
 | Runner used | ComfyUI 0.49.0 (cloned at workspace root `ComfyUI/` for the attempt; removed after cleanup) + ComfyUI-GGUF custom node (city96) |
@@ -33,10 +33,15 @@ Location: `Wan2.2/Wan2.2-TI2V-5B-GGUF/` (11.60 GB total)
 | `vae/wan2.2_vae.safetensors` | 1,409,400,960 | size + sha256 OK |
 | `tokenizer/spiece.model` | 4,548,313 | size + sha256 OK |
 | `tokenizer/tokenizer.json` | 16,853,013 | size + sha256 OK |
-| `tokenizer/tokenizer_config.json` | 6,841 | size OK (no hash published) |
-| `tokenizer/special_tokens_map.json` | 6,623 | size OK (no hash published) |
+| `tokenizer/tokenizer_config.json` | 6,841 | size + valid JSON OK (no hash published) |
+| `tokenizer/special_tokens_map.json` | 6,623 | size + valid JSON OK (no hash published) |
 
-Re-verified on 2026-12-18 by running `python3 Wan2.2/download_ti2v5b_gguf.py` against the files already on disk: exit 0 in 23 s, all 7 files present with the listed sizes, and all 5 published SHA-256 hashes matched. No weight file was modified (only `manifest.json` was rewritten with identical content). `manifest.json` lists all 7 files.
+Re-verified on 2026-12-18 by running `python3 Wan2.2/download_ti2v5b_gguf.py` against the files already on disk: exit 0, all 7 files present with the listed sizes, and all 5 published SHA-256 hashes matched. No weight file was modified (only `manifest.json` was rewritten with identical content). `manifest.json` lists all 7 files. Saved check output: `run_attempt_artifacts/weights_check.txt` (8.8 s on the last run).
+
+Structure check (same day, saved in `run_attempt_artifacts/weights_structure.txt`):
+- The GGUF file starts with the magic bytes `GGUF`, version 3, 825 tensors, 3 metadata entries: `general.architecture = wan`, `general.quantization_version = 2`, `general.file_type = 15`. `patch_embedding.weight` has shape `(2, 2, 1, 48, 3072)`.
+- Both safetensors files have valid JSON headers with 412 and 196 entries, and their sizes and SHA-256 match the table.
+- The two size-only files are **not** GGUF files. They are tokenizer JSON files (`tokenizer_config.json`: 6,841 bytes, 11 keys; `special_tokens_map.json`: 6,623 bytes, 5 keys). Both parse with `json.load`; their first bytes are `{\n  "additional_`, not `GGUF`.
 
 ## Attempt 1 — repo `generate.py` (fails: no CUDA driver)
 
@@ -91,11 +96,11 @@ Latent: `Wan22ImageToVideoLatent` 256×160, length 5, batch 1.
 
 - Status: `success`, `completed: True`
 - ComfyUI log: `Prompt executed in 137.32 seconds`
-- Text encoder: `WanTEModel loaded completely; 6419.48 MB loaded ... dtype: torch.float16` on CPU
-- Diffusion model: `gguf qtypes: F16 (524), Q4_K (210), Q6_K (90), F32 (1)`, `loaded completely; 3358.02 MB`
+- Text encoder: `Requested to load WanTEModel`, `loaded completely; 6419.48 MB loaded, full load: True`, `CLIP/text encoder model load device: cpu, offload device: cpu, current: cpu, dtype: torch.float16`
+- Diffusion model: `gguf qtypes: F16 (524), Q4_K (210), Q6_K (90), F32 (1)`, `loaded completely; 3358.02 MB loaded, full load: True`
 - Sampling: `100%|██████████| 2/2 [00:48<00:00, 24.41s/it]` (about 24.4 s per denoise step)
-- VAE: `WanVAE loaded completely; 2688.17 MB`
-- Memory: ComfyUI process RSS peaked at 10.65 GB; `free` showed ~8.4 GiB still available during the run
+- VAE: `Requested to load WanVAE`, `loaded completely; 2688.17 MB loaded, full load: True`
+- Memory: ComfyUI process RSS peaked at 10.65 GB; `free` showed ~8.4 GiB still available during the run (live `ps` and `free` samples taken during the run; they are not in the saved `comfy.log` and `comfy_run.log`)
 - Output: `ComfyUI/output/wan_attempt/tiny_00001_.png` … `tiny_00005_.png`, each 256×160 RGB
 
 ### Run 2 (after re-pinning to numpy 1.26.4 / transformers 4.51.3)
@@ -112,7 +117,7 @@ Same ComfyUI CPU setup and same workflow as run 2, only the size changed (script
 - Status: `success`, `completed: True`
 - ComfyUI log: `Prompt executed in 173.96 seconds`
 - Sampling: `100%|██████████| 4/4 [01:23<00:00, 20.92s/it]` (about 20.9 s per step, 83.7 s for 4 steps)
-- Memory: ComfyUI process RSS peaked at 11.31 GB; `free` showed 8.2–9.4 GiB still available during the run
+- Memory: ComfyUI process RSS peaked at 11.31 GB; `free` showed 8.2–9.4 GiB still available during the run (live `ps` and `free` samples from that run session, not in `comfy3.log`)
 - Output: `ComfyUI/output/wan_attempt/medium_00001_.png` … `medium_00009_.png`, each 320×192 RGB
 - Sample frame: `Wan2.2/run_attempt_artifacts/sample_frame_medium_320x192.png`
 
@@ -120,13 +125,42 @@ Same ComfyUI CPU setup and same workflow as run 2, only the size changed (script
 
 | Test | Size | Frames | Steps | Total time | Time per step | Peak RSS |
 |---|---|---|---|---|---|---|
-| Tiny (run 2) | 256×160 | 5 | 2 | 118.06 s | 24.4 s | 10.65 GB |
+| Tiny (run 2) | 256×160 | 5 | 2 | 118.06 s | 19.8 s | not recorded |
 | Medium (run 3) | 320×192 | 9 | 4 | 173.96 s | 20.9 s | 11.31 GB |
 
 Notes:
-- Total time grows mostly with the number of steps. About 65–70 s of each run is fixed cost (loading and running the text encoder before sampling starts).
-- The medium test has 2.25× more latent tokens than the tiny test (1.5× pixels × 1.5× latent frames), yet the time per step did not rise. On 4 CPU cores the per-step time is dominated by fixed overhead, not by token count, at these small sizes.
-- Peak memory rose only 0.66 GB (10.65 → 11.31 GB) for the larger test. Memory is mostly the three loaded models (text encoder 6.4 GB, GGUF model 3.4 GB, VAE 2.7 GB), not the video size.
+- Total time grows mostly with the number of steps. About 78–90 s of each run is fixed cost: the prompt total minus the sampling bar in the log (88.5 s in run 1, 78.4 s in run 2, 90.3 s in run 3). This covers loading and running the text encoder and the VAE decode.
+- The medium test has 2.25× more latent tokens than the tiny test (1.5× pixels × 1.5× latent frames), yet the time per step barely changed (19.8 s → 20.9 s). On 4 CPU cores the per-step time is dominated by fixed overhead, not by token count, at these small sizes.
+- Peak memory rose only 0.66 GB (10.65 GB in run 1 → 11.31 GB in run 3; both from live `ps` samples, not saved in the ComfyUI logs). Run 2 peak RSS was not recorded. Memory is mostly the three loaded models (text encoder 6.4 GB, GGUF model 3.4 GB, VAE 2.7 GB), not the video size.
+
+## CPU performance measurements (2026-12-18)
+
+These runs use a ComfyUI CPU server on this VM (4 vCPU, 15 GiB RAM), same workflow as the script, cfg 1.0 (one pass per step), seed 42, prompt "A red ball bouncing on a table". The first four rows shared one server, so the models stayed loaded ("warm"). The 768×480 row ran on a second server ("cold"). Step times come from the ComfyUI progress bar, prompt totals from the log line `Prompt executed in ... seconds`, and peak RSS from the server `VmHWM` (reset before each run).
+
+| Size | Frames | Steps | Latent tokens | Time per step | Prompt total | Peak RSS |
+|---|---|---|---|---|---|---|
+| 256×160 | 5 | 1 | 80 | 62.7 s (cold first step) | 221.05 s (cold) | 11.2 GiB |
+| 256×160 | 5 | 3 | 80 | 31.2 s average (93.7 s for 3 steps) | 109.57 s (warm) | 11.2 GiB |
+| 256×160 | 9 | 1 | 120 | 28.6 s | 55.50 s (warm) | 10.0 GiB |
+| 512×320 | 5 | 1 | 320 | 41.5 s | 97.87 s (warm) | 11.9 GiB |
+| 768×480 | 5 | 1 | 720 | 87.8 s (68.7 s in a stopped try, see below) | 344.46 s (cold) | 12.0 GiB |
+
+Latent tokens are DiT patch tokens per step, computed from the model file: `patch_embedding.weight` has shape `(2, 2, 1, 48, 3072)` (patch 2×2 in space, 1 in time, 16×16 spatial and 4× time VAE compression), so tokens = (width/32) × (height/32) × ((frames−1)/4+1). Example: 256×160, 5 frames → 8 × 5 × 2 = 80.
+
+Each prompt total is explained by its step time(s) plus load and fixed cost:
+- **256×160, 5 frames, 1 step (cold):** 142.4 s load (inferred) + 62.7 s step (measured) + 15.9 s fixed cost (measured in the next row) = 221.0 s, which matches 221.05 s.
+- **256×160, 5 frames, 3 steps (warm):** 93.7 s sampling (3 steps, 31.2 s average; the bar shows running averages 33.6, 31.6, 30.8 s/it) + 15.9 s fixed cost (text encode, VAE decode, save; measured as 109.57 − 93.66) = 109.57 s.
+- **256×160, 9 frames, 1 step (warm):** 28.6 s step + 26.9 s fixed cost (9 frames to decode; measured as 55.50 − 28.59) = 55.50 s.
+- **512×320, 5 frames, 1 step (warm):** 41.5 s step + 56.4 s fixed cost (measured as 97.87 − 41.47) = 97.87 s.
+- **768×480, 5 frames, 1 step (cold):** 142.4 s load (inferred, same as the 256×160 cold row) + 87.8 s step (measured) + 114.3 s fixed cost (inferred as the remainder; the 768×480 decode was not timed on its own) = 344.5 s, which matches 344.46 s. The 68.7 s step came from a first try on the warm server that the 5-minute command limit stopped during VAE decode, so that try has no prompt total and no peak RSS. The 12.0 GiB peak is from the completed 87.8 s run.
+
+Notes:
+- **Measured vs inferred:** all step times, prompt totals, peaks, and the 15.9 / 26.9 / 56.4 s fixed costs are measured. The 142.4 s cold load is inferred (221.05 − 62.72 − 15.9), not timed on its own. The 114.3 s 768×480 decode is inferred as a remainder.
+- **Saved evidence:** the surviving raw output is in `run_attempt_artifacts/bench_measurements.txt` (the 9-frame `Prompt executed in 55.50 seconds` line; the 768×480 first try `68.66s/it`, the completed run `87.78s/it`, `Prompt executed in 344.46 seconds`, and `VmHWM: 12528656 kB`) and `run_attempt_artifacts/bench_server_768x480.txt` (the server log with `87.78s/it`, `Prompt executed in 344.46 seconds`, and the model load lines). The server log for the first four rows (except the 9-frame total line above) was deleted with ComfyUI in cleanup. The 256×160 1-step, 256×160 3-step and 512×320 values and the peaks of the first four rows come from the measurement output recorded in this session and cannot be re-checked from disk now.
+- **Time grows linearly with steps once the models are loaded:** about 31 s per step at 256×160 and 5 frames, plus about 16 s fixed cost per prompt.
+- **Time grows slower than size at these small sizes:** compared with the warm 31 s step at 256×160 and 5 frames, 9 frames (1.5× tokens) took 28.6 s (no real change), 512×320 (4× tokens) took 41.5 s (1.33×), and 768×480 (9× tokens) took 68.7 s and 87.8 s (2.2× and 2.8×).
+- **Step time varies on this shared VM:** 256×160 5-frame steps measured 19.8–33.6 s across sessions (24.4 s in run 1, 19.8 s in run 2, about 31 s warm in the table), and 768×480 measured 68.7 and 87.8 s on two tries.
+- **Not measured:** sizes above 768×480, the README settings (1280×704, 121 frames, 50 steps), more than 3 steps in one prompt, cfg above 1.0, GPU times, and memory above 768×480. The script default is cfg 5.0 (see `--help`), which runs two passes per step; expect about twice the time per step (not measured here).
 
 ## Run 4 — one-command script test (`run_gguf_comfyui.sh`)
 
@@ -141,15 +175,15 @@ The script did the whole path: cloned ComfyUI and ComfyUI-GGUF, installed packag
 
 ### First test (found a script bug)
 
-- Setup took about 45 s. ComfyUI log: `Prompt executed in 119.21 seconds`.
-- ComfyUI reported `STATUS: success`, `OUTPUTS: 5 frames`, and 5 PNG frames were written.
-- But the script exited with code 2 after generation and did not print its `Done` line. Cause: it treated the output filename prefix (`wan_run/run_<timestamp>`) as a folder, so the frame count failed under `set -e`.
+- Setup took about 45 s. ComfyUI log: `Prompt executed in 119.21 seconds`. (Setup and prompt times come from the run session; the ComfyUI server log was deleted in cleanup and is not among the saved artifacts.)
+- ComfyUI reported `STATUS: success`, `OUTPUTS: 5 frames`, and listed 5 output PNGs (the frame folder was later removed with ComfyUI).
+- But the script exited with code 2 after generation and did not print its `Done` line (exit code seen in the terminal; the saved log ends at `OUTPUTS: 5 frames` with no `Done` line). Cause: it treated the output filename prefix (`wan_run/run_<timestamp>`) as a folder, so the frame count failed under `set -e`.
 - Fix: count frames with `find` in `ComfyUI/output/wan_run` using the `run_<timestamp>_*.png` pattern. Log: `run_attempt_artifacts/script_test_first_run.txt`.
 
 ### Re-test after the fix
 
-- Environment already set up, so setup was skipped. ComfyUI log: `Prompt executed in 146.91 seconds`.
-- Script exit code: 0. Output lines:
+- Environment already set up, so setup was skipped. ComfyUI log: `Prompt executed in 146.91 seconds` (from that session's server log, deleted in cleanup; the saved `script_test_final_run.txt` has the status and frame lines below).
+- Script exit code: 0 (the saved log shows the normal end of the script with no error). Output lines:
   ```
   STATUS: success
   OUTPUTS: 5 frames
@@ -171,7 +205,7 @@ After this test, ComfyUI and the 37 packages it added were removed again, and `o
 - If the conversion fails, the script now prints a message and keeps the frames, instead of exiting with an error.
 - `--check` now also checks the `imageio_ffmpeg` package. It no longer checks `diffusers` or `accelerate`, because setup does not install them.
 
-Tested without a full generation: I made a temporary venv with only `imageio-ffmpeg`, copied one sample frame from `run_attempt_artifacts/` 5 times as `run_20261218_111249_*.png`, and ran the MP4 block from the script with `VENV` pointing at that venv. Result: `no ffmpeg on PATH`, `FFMPEG` resolved to the bundled binary, and a playable 5-frame MP4 (256×160, H.264) was written. Run 5 below then tested the whole script end to end.
+Tested without a full generation: I made a temporary venv with only `imageio-ffmpeg`, copied one sample frame from `run_attempt_artifacts/` 5 times as `run_20261218_111249_*.png`, and ran the MP4 block from the script with `VENV` pointing at that venv. Result: `no ffmpeg on PATH`, `FFMPEG` resolved to the bundled binary, and a playable 5-frame MP4 (256×160, H.264) was written (temporary test before Run 5; no log of it was kept). Run 5 below then tested the whole script end to end.
 
 ## Run 5 — full run from a fresh venv with MP4 fallback (final test)
 
@@ -184,12 +218,12 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --step
 ```
 
 - Log: `Wan2.2/run_attempt_artifacts/full_run_with_mp4.txt` (includes `SCRIPT_EXIT=0`).
-- Setup (rebuild venv, install torch/ComfyUI packages, install `imageio-ffmpeg 0.8.2`, clone ComfyUI + ComfyUI-GGUF, link weights): about 6.5 minutes. One pip note: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU).
-- ComfyUI started with `--cpu` on port 8188, then `Prompt executed in 179.55 seconds` (256×160, 5 frames, 2 steps, prompt "A red ball bouncing on a table").
+- Setup (rebuild venv, install torch/ComfyUI packages, install `imageio-ffmpeg 0.8.2`, clone ComfyUI + ComfyUI-GGUF, link weights): about 6.5 minutes (wall-clock observation, not in the saved log). One pip note: optional `kernels 0.19.3` wants `huggingface-hub>=1.32.0` (not used on CPU).
+- ComfyUI started with `--cpu` on port 8188, then `Prompt executed in 179.55 seconds` (256×160, 5 frames, 2 steps, prompt "A red ball bouncing on a table"). The 179.55 s line is from the ComfyUI server log, which was deleted in cleanup; `full_run_with_mp4.txt` shows polls up to `waiting 170s ...` and then `STATUS: success`.
 - Script output: `STATUS: success`, `OUTPUTS: 5 frames`, `Done. 5 frames in .../ComfyUI/output/wan_run (files run_20261218_161506_*.png)`, `Video: .../Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
-- Script exit code: **0**. The server stopped automatically. Total time from start to exit: about 10 minutes.
+- Script exit code: **0**. The server stopped automatically. Total time from start to exit: about 10 minutes (wall-clock observation, not in the saved log).
 - **The fallback made the MP4.** `ffmpeg` was not on PATH; the MP4 step used the binary from `imageio_ffmpeg.get_ffmpeg_exe()` in the venv.
-- MP4 check with `imageio_ffmpeg`: file `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`, 5,575 bytes, codec `h264`, size 256×160, 24 fps, 5 frames, 0.21 s, sha256 `fec00566432f1d4f6bd935e6f80d1ac6dd9140bf268561831ccc64776ab7fd88`. The frame reader opened it without errors, so the file is playable.
+- MP4 check with `imageio_ffmpeg`: file `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`, 5,575 bytes, codec `h264`, size 256×160, 24 fps, 5 frames, 0.21 s, sha256 `fec00566432f1d4f6bd935e6f80d1ac6dd9140bf268561831ccc64776ab7fd88`. The frame reader opened it without errors, so the file is playable. Re-checked on 2026-12-18: same SHA-256, 5,575 bytes, H.264 High 256×160 24 fps 5 frames 0.21 s, ffmpeg decodes it with exit 0, decord reads 5 different frames (`run_attempt_artifacts/mp4_check.txt`).
 - The 5 PNG frames were in `ComfyUI/output/wan_run/` and were removed with ComfyUI in the final cleanup. The MP4 is kept at `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4`.
 
 ## Final verdict
@@ -201,7 +235,7 @@ Evidence:
 - The repo's own `generate.py` fails at import with `RuntimeError: Found no NVIDIA driver on your system`.
 - The GGUF model set (11.60 GB, verified) runs through ComfyUI + ComfyUI-GGUF on CPU: runs 1–5 all returned `STATUS: success`.
 - One command does the whole path: setup, generation, MP4 export, and server shutdown. Run 5: exit 0, 5 frames, 179.55 s prompt, H.264 MP4 written without `ffmpeg` on PATH, about 10 minutes total.
-- Limits: realistic sizes are not practical here. README settings for TI2V-5B (1280×704, 121 frames, 50 steps) are about 341× the per-step work of the 256×160 5-frame test, or about 2.3 hours per step; memory at full size will also exceed 15 GiB RAM (peak RSS was 10.65–11.31 GB in the tiny and medium tests). For normal use, use a 24 GB+ NVIDIA GPU machine.
+- Limits: realistic sizes are not practical here. README settings for TI2V-5B (1280×704, 121 frames, 50 steps) are about 341× the latent tokens of the 256×160 5-frame test. I did not measure the full size. The measured step time grows slower than token count at small sizes (see "CPU performance measurements"): 9× tokens took 69–88 s per step, so 341× tokens will take much more than that and 50 steps at cfg 5.0 (two passes per step) will take hours. Memory at full size will also exceed 15 GiB RAM (peak RSS was 10.0–12.0 GiB up to 768×480). For normal use, use a 24 GB+ NVIDIA GPU machine.
 
 ## Why it is only a smoke test
 
@@ -209,8 +243,8 @@ README settings for TI2V-5B are 1280×704, 121 frames, 50 steps, guide scale 5.0
 
 - spatial tokens: (1280×704) / (256×160) = 22×
 - latent time steps: (121−1)/4+1 = 31 vs (5−1)/4+1 = 2 → 15.5×
-- per-step cost estimate: about 22 × 15.5 ≈ 341× → about 2.3 hours per step single pass, roughly 116 hours for 50 steps; with CFG (2 passes) roughly double that
-- memory at full size will also exceed 15 GiB RAM (the tiny run already peaked at 10.65 GB RSS)
+- per-step cost: the full size is 341× the latent tokens of the test. This is not a linear scale: the measured 9× tokens case (768×480) took 69–88 s per step, 2.4–3.1× the 1-step 256×160 time. I did not measure 341× tokens; a linear turn of 341 × 30 s gives about 2.8 hours per step, and the true value could be lower, but even so 50 steps at cfg 5.0 (two passes per step) would take many hours
+- memory at full size will also exceed 15 GiB RAM (measured peak RSS was 10.0–12.0 GiB up to 768×480; not measured at 1280×704)
 
 So a real 720p video is not practical on this CPU-only 15 GiB machine, though the model does load and generate on it.
 
@@ -235,20 +269,24 @@ Tested here: the first run did setup in about 45 s and executed the prompt in 11
 
 To run the artefact script (`Wan2.2/run_attempt_artifacts/submit_wan.py`) by hand, first set up ComfyUI with steps 3–6 of `RUN_ON_GPU.md` (add `--cpu` to `python main.py`), then run it with the server at `127.0.0.1:8188`.
 
+### GPU mode was not tested
+
+This machine has no GPU: `nvidia-smi` is not present and `torch.cuda.is_available()` is `False`. Only the CPU mode of `run_gguf_comfyui.sh` was run. I did not run `--gpu` on a GPU. On this machine, `bash Wan2.2/run_gguf_comfyui.sh --check --gpu` prints `FAIL mode: --gpu requested but CUDA is not available` and the check fails, as designed. In the current cleaned state (setup removed) the same check also reports `cv2`, `gguf`, `sentencepiece`, ComfyUI, and ComfyUI-GGUF as FAIL until the script is run again. The GPU branch of the script (no `--cpu` flag for the server, and the CUDA check before the server starts) was only read, not run. Saved check output: `run_attempt_artifacts/script_check.txt`.
+
 ## Cleanup after the attempt
 
 ComfyUI and the packages it added to `Wan2.2/.venv` were removed after runs 1–4, so the frame paths `ComfyUI/output/wan_attempt/...` listed under runs 1–3 no longer exist; two sample frames are kept in `Wan2.2/run_attempt_artifacts/`. Run 5 rebuilt ComfyUI and `.venv` from scratch, so the earlier venv was replaced. A final cleanup removed ComfyUI and 38 Run 5 packages (the 37 ComfyUI/GGUF packages plus `imageio-ffmpeg`), installed `opencv-python 4.11.0.86`, and re-pinned `numpy 1.26.4`, `transformers 4.51.3`, `huggingface-hub 0.36.2`, `tokenizers 0.21.4`, `scipy 1.15.3`, `librosa 0.11.0`, `pyarrow 20.0.0`, and `contourpy 1.3.3`.
 
-Then I restored the packages that the pre-Run-5 cleaned venv had and Run 5 dropped. The source is the `pip freeze` saved at 10:40 on 2026-12-18, minus the 37 packages removed after Run 4, with the pins above. 60 packages were reinstalled, all at the saved versions: `GitPython 3.2.1`, `HyperPyYAML 1.2.3`, `ImageIO 2.38.2`, `PySocks 1.7.1`, `accelerate 1.16.0`, `antlr4-python3-runtime 4.9.3`, `anyascii 0.3.3`, `beautifulsoup4 4.15.0`, `conformer 0.3.2`, `contractions 0.1.73`, `cryptography 51.0.1`, `cycler 0.12.1`, `dashscope 2.1.7`, `decord 0.6.0`, `diffusers 0.39.0`, `easydict 1.15`, `flatbuffers 26.12.11`, `fonttools 4.69.1`, `ftfy 6.3.1`, `gdown 7.0.0`, `gitdb 4.0.12`, `httpcore 1.0.9`, `httpx-sse 0.4.3`, `httpx 0.29.0`, `hydra-core 1.3.8`, `imageio-ffmpeg 0.8.2`, `importlib_metadata 10.2.0`, `inflect 7.6.0`, `jaraco.functools 4.6.0`, `kaldifst 1.9.2`, `kiwisolver 1.5.1`, `lazy-importer 0.1.0`, `lightning-utilities 0.15.3`, `lightning 2.6.6`, `matplotlib 3.11.2`, `modelscope-hub 0.7.3`, `modelscope 1.40.3`, `more-itertools 11.2.1`, `omegaconf 2.3.1`, `onnxruntime 1.32.0`, `openai-whisper 20250625`, `pyahocorasick 2.3.1`, `pyparsing 3.3.4`, `python-dateutil 4.0.0`, `pytorch-lightning 2.6.6`, `ruamel.yaml.clib 0.2.15`, `ruamel.yaml 0.18.17`, `smmap 5.0.3`, `soupsieve 4.1.5`, `tenacity 9.2.1`, `textsearch 0.0.24`, `tiktoken 0.14.0`, `torchmetrics 1.9.0`, `typeguard 4.7.0`, `tzdata 2026.6`, `wcwidth 0.9.6`, `websocket-client 1.9.2`, `wetext 0.2.1`, `wget 3.2`, `zipp 4.1.2`. `imageio-ffmpeg` was in the pre-Run-5 cleaned venv (from the repo `requirements.txt`), so it is back too. All of them import OK.
+Then I restored the packages that the pre-Run-5 cleaned venv had and Run 5 dropped. The restore list was saved on 2026-12-18 as `/tmp/pre_run5_restore.txt` and is copied to `run_attempt_artifacts/venv_restore_packages.txt` (60 lines; the earlier 10:40 freeze it was derived from is not on disk). 60 packages were reinstalled, all at the listed versions and all import OK (`run_attempt_artifacts/env_check.txt`, `venv_freeze_current.txt`): `GitPython 3.2.1`, `HyperPyYAML 1.2.3`, `ImageIO 2.38.2`, `PySocks 1.7.1`, `accelerate 1.16.0`, `antlr4-python3-runtime 4.9.3`, `anyascii 0.3.3`, `beautifulsoup4 4.15.0`, `conformer 0.3.2`, `contractions 0.1.73`, `cryptography 51.0.1`, `cycler 0.12.1`, `dashscope 2.1.7`, `decord 0.6.0`, `diffusers 0.39.0`, `easydict 1.15`, `flatbuffers 26.12.11`, `fonttools 4.69.1`, `ftfy 6.3.1`, `gdown 7.0.0`, `gitdb 4.0.12`, `httpcore 1.0.9`, `httpx-sse 0.4.3`, `httpx 0.29.0`, `hydra-core 1.3.8`, `imageio-ffmpeg 0.8.2`, `importlib_metadata 10.2.0`, `inflect 7.6.0`, `jaraco.functools 4.6.0`, `kaldifst 1.9.2`, `kiwisolver 1.5.1`, `lazy-importer 0.1.0`, `lightning-utilities 0.15.3`, `lightning 2.6.6`, `matplotlib 3.11.2`, `modelscope-hub 0.7.3`, `modelscope 1.40.3`, `more-itertools 11.2.1`, `omegaconf 2.3.1`, `onnxruntime 1.32.0`, `openai-whisper 20250625`, `pyahocorasick 2.3.1`, `pyparsing 3.3.4`, `python-dateutil 4.0.0`, `pytorch-lightning 2.6.6`, `ruamel.yaml.clib 0.2.15`, `ruamel.yaml 0.18.17`, `smmap 5.0.3`, `soupsieve 4.1.5`, `tenacity 9.2.1`, `textsearch 0.0.24`, `tiktoken 0.14.0`, `torchmetrics 1.9.0`, `typeguard 4.7.0`, `tzdata 2026.6`, `wcwidth 0.9.6`, `websocket-client 1.9.2`, `wetext 0.2.1`, `wget 3.2`, `zipp 4.1.2`. `imageio-ffmpeg` was in the pre-Run-5 cleaned venv (from the repo `requirements.txt`), so it is back too. All of them import OK.
 
 Things not reinstalled, and why:
 - The 37 ComfyUI/GGUF packages removed after Run 4 (`gguf`, `sentencepiece`, `kornia`, `alembic`, `SQLAlchemy`, `Mako`, `av`, `blake3`, `kernels`, `simpleeval`, `spandrel`, `tomlkit`, `torchsde`, `trampoline`, `truststore`, `PyOpenGL`, `httpcore2`, `httpx2`, `pydantic-settings`, `python-dotenv`, `kornia_rs`, `comfy-*`, `comfyui-*`): the pre-Run-5 cleaned venv did not have them. `kernels` also conflicts with the pinned `huggingface-hub 0.36.2`, and it is not used on CPU.
 - `flash_attn`: the repo `requirements.txt` lists it, but this machine has no CUDA, and it was not in the pre-Run-5 venv.
 - `opencv-python-headless`: replaced by `opencv-python 4.11.0.86`, as in the pre-Run-5 state. So `import cv2` fails on `libGL.so.1` again, as before.
 
-`decord 0.6.0` is installed from the official PyPI wheel `decord-0.6.0-py3-none-manylinux2010_x86_64.whl` (sha256 `51997f20be8958e23b7c4061ba45d0efcd86bffd5fe81c695d0befee0d442976`), with no changes to its files. That wheel is built for Python 3 (it loads `libdecord.so` through `ctypes`), but its own `WHEEL` file inside says `Tag: cp36-cp36m-manylinux2010_x86_64`. The metadata is wrong upstream. Because of that tag, `pip check` prints `decord 0.6.0 is not supported on this platform` and exits 1. I tested a plain reinstall of the official wheel (`pip install --force-reinstall --no-deps --no-cache-dir decord==0.6.0` from PyPI) and it has the same tag, so `pip check` can only pass if its `WHEEL` file is edited by hand. I did not keep that edit. The wheel also has a wrong `RECORD` line for `top_level.txt`: the file is `decord\n` (7 bytes, sha256 `2gcXRGxvur2Z1iLmIE4fxL6cmywVZYD__8rzDGIEZDM`), but `RECORD` says 17 bytes and a different hash. `pip check` does not report that entry. All other installed files match their `RECORD` hashes. The `pip check` error string mentions no missing or conflicting package; all other packages resolve. `import decord` works, and `decord.VideoReader` reads the Run 5 MP4 (5 frames, 160×256×3).
+`decord 0.6.0` is installed from the official PyPI wheel `decord-0.6.0-py3-none-manylinux2010_x86_64.whl` (sha256 `51997f20be8958e23b7c4061ba45d0efcd86bffd5fe81c695d0befee0d442976`), with no changes to its files. That wheel is built for Python 3 (it loads `libdecord.so` through `ctypes`), but its own `WHEEL` file inside says `Tag: cp36-cp36m-manylinux2010_x86_64`. The metadata is wrong upstream. Because of that tag, `pip check` prints `decord 0.6.0 is not supported on this platform` and exits 1. I tested a plain reinstall of the official wheel (`pip install --force-reinstall --no-deps --no-cache-dir decord==0.6.0` from PyPI) and it has the same tag, so `pip check` can only pass if its `WHEEL` file is edited by hand. I did not keep that edit. The wheel also has a wrong `RECORD` line for `top_level.txt`: the file is `decord\n` (7 bytes, sha256 `2gcXRGxvur2Z1iLmIE4fxL6cmywVZYD__8rzDGIEZDM`), but `RECORD` says 17 bytes and a different hash. `pip check` does not report that entry. All other installed files match their `RECORD` hashes. The `pip check` error string mentions no missing or conflicting package; all other packages resolve. `import decord` works, and `decord.VideoReader` reads the Run 5 MP4 (5 frames, 160×256×3). Re-checked on 2026-12-18: `.venv/.../decord-0.6.0.dist-info/WHEEL`, `RECORD`, and `top_level.txt` show the same tag and `RECORD` line, and `pip check` prints only the `decord` line and exits 1 (`run_attempt_artifacts/env_check.txt`).
 
-The weights (7 files, 11.60 GB), the Run 5 MP4, and the Run 5 log were kept. Checked on 2026-12-18: no `ComfyUI/` folder, no `comfyui_server.log`, no setup marker, no package from the removed 37 is installed, no installed package has hand-edited metadata, and the installed package list matches the pre-Run-5 cleaned set (the 10:40 freeze minus the 37 removed packages, with `opencv-python 4.11.0.86` in place of `opencv-python-headless`). The only `pip check` report is the `decord` wheel tag above. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
+The weights (7 files, 11.60 GB), the Run 5 MP4, and the Run 5 log were kept. Checked on 2026-12-18: no `ComfyUI/` folder, no `comfyui_server.log`, no setup marker, no package from the removed 37 is installed (`gguf`, `sentencepiece`, and `cv2` fail to import; `import imageio_ffmpeg` works), no installed package has hand-edited metadata, and the installed package list matches the pre-Run-5 cleaned set (`run_attempt_artifacts/venv_freeze_current.txt`, 154 packages, identical to the saved `/tmp/bench_before_freeze.txt`; `opencv-python 4.11.0.86` is installed in place of `opencv-python-headless`). The only `pip check` report is the `decord` wheel tag above. Output: `run_attempt_artifacts/env_check.txt`. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
 
 ## Note: Freebuff checkpoints and the weights
 
@@ -260,15 +298,30 @@ To restore them after a restore or on a fresh copy, run the download script (nee
 python3 Wan2.2/download_ti2v5b_gguf.py
 ```
 
-It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what is missing or has the wrong size, verifies the size of every file, checks SHA-256 for the 5 files that have a published hash, and rewrites `manifest.json`. Existing intact files are not downloaded again — the log line `downloading <file>` is printed before each check even when the transfer is skipped. Running it on the current workspace finished in 23 s, changed no weight file, and rewrote `manifest.json` with identical content. Then recreate the environment with `bash Wan2.2/run_gguf_comfyui.sh --cpu` (or `--gpu`) or the steps in `RUN_ON_GPU.md`.
+It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what is missing or has the wrong size, verifies the size of every file, checks SHA-256 for the 5 files that have a published hash, and rewrites `manifest.json`. Existing intact files are not downloaded again — the log line `downloading <file>` is printed before each check even when the transfer is skipped. Running it on the current workspace finished in 8.8 s on the last check (exit 0, saved in `run_attempt_artifacts/weights_check.txt`), changed no weight file, and rewrote `manifest.json` with identical content. Then recreate the environment with `bash Wan2.2/run_gguf_comfyui.sh --cpu` (or `--gpu`) or the steps in `RUN_ON_GPU.md`.
+
+## Evidence on disk (last checked 2026-12-18)
+
+Saved check outputs in `Wan2.2/run_attempt_artifacts/`:
+- `weights_check.txt` — `download_ti2v5b_gguf.py --check`: 7 files, 11.60 GB, 5 SHA-256 OK, 2 size OK, exit 0 (8.8 s).
+- `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
+- `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
+- `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
+- `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` — machine, Python/torch/CUDA, imports, `pip check`, decord metadata, installed package freeze, and the restore list.
+- `comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log` — runs 1–3 logs (versions, load sizes, step bars, prompt totals, status, output list).
+- `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` — script test logs and Run 5 script log.
+- `bench_measurements.txt`, `bench_server_768x480.txt` — surviving raw CPU benchmark output.
+- `sample_frame_final_env.png`, `sample_frame_medium_320x192.png` — sample frames (256×160 and 320×192, RGB).
+
+Numbers in this report that are **not** in any saved file on disk (they were observed in the run session and their raw log was deleted in cleanup): Run 1 and run 3 peak RSS and free RAM; the setup/total wall-clock times; the Run 4 prompt times (119.21 s, 146.91 s) and exit code 2; the Run 5 prompt time (179.55 s); the temporary imageio-ffmpeg MP4 test; and the 256×160 1-step, 256×160 3-step and 512×320 CPU table rows plus the peaks of the first four rows. Values derived by arithmetic from saved numbers (fixed costs, ratios, 341×, latent tokens) are marked in the text.
 
 ## Artifacts kept
 
 - `Wan2.2/RUN_ATTEMPT.md` — this report
 - `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `bench_measurements.txt` and `bench_server_768x480.txt` (raw output of the CPU performance measurements), `weights_check.txt`, `weights_structure.txt`, `mp4_check.txt`, `script_check.txt`, `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` (saved checks described under "Evidence on disk"), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
 - `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
-- `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU), tested on CPU
+- `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU); only CPU mode was tested, GPU mode is untested
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
 - `ComfyUI/` — installed at the workspace root for runs 1–5, then removed in the final cleanup (not in git)

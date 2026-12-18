@@ -1,7 +1,7 @@
 # Run Wan2.2-TI2V-5B on an NVIDIA GPU (24 GB VRAM or more)
 
 This uses the GGUF weights and ComfyUI + ComfyUI-GGUF setup from this chat.
-Tested on CPU here; the GPU steps below are the same commands without `--cpu`.
+Only the CPU mode was tested here. This machine has no GPU, so no GPU run was made. The GPU steps below are the same commands without `--cpu`, and they are untested.
 
 ## One-command option
 
@@ -17,11 +17,38 @@ bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --ste
 # CPU smoke test (same as the test runs)
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 
-# verify weights, packages, and CPU/GPU mode only (no installs, no generation)
+# verify weights, packages, ComfyUI, and CPU/GPU mode only (no installs, no generation)
 bash Wan2.2/run_gguf_comfyui.sh --check
 ```
 
-Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. The manual steps below remain for reference.
+Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. Only CPU mode was tested. On this machine `bash Wan2.2/run_gguf_comfyui.sh --check --gpu` reports `FAIL mode: --gpu requested but CUDA is not available` and the check fails, as designed. In the current cleaned state it also reports the removed setup (`cv2`, `gguf`, `sentencepiece`, ComfyUI, ComfyUI-GGUF) as FAIL until the script is run again. The GPU branch of the script was not run. The manual steps below remain for reference.
+
+## CPU performance (measured on the 4 vCPU Freebuff VM)
+
+These are real CPU numbers from this workspace: 4 vCPU, 15 GiB RAM, no GPU, ComfyUI CPU mode, GGUF Q4_K_M, cfg 1.0 (one pass per step), same workflow as the script. The first four rows shared one server ("warm", models loaded). The 768×480 row ran on a second server ("cold"). Step times come from the ComfyUI progress bar, totals from `Prompt executed in ... seconds`, and peak RSS from server `VmHWM` (reset before each run).
+
+| Size | Frames | Steps | Time per step | Prompt total | Peak RSS |
+|---|---|---|---|---|---|
+| 256×160 | 5 | 1 | 62.7 s (cold first step) | 221.05 s (cold) | 11.2 GiB |
+| 256×160 | 5 | 3 | 31.2 s average (93.7 s for 3 steps) | 109.57 s (warm) | 11.2 GiB |
+| 256×160 | 9 | 1 | 28.6 s | 55.50 s (warm) | 10.0 GiB |
+| 512×320 | 5 | 1 | 41.5 s | 97.87 s (warm) | 11.9 GiB |
+| 768×480 | 5 | 1 | 87.8 s (68.7 s in a stopped try, see below) | 344.46 s (cold) | 12.0 GiB |
+
+Saved raw output exists for the 9-frame total (55.50 s) and the full 768×480 row in `run_attempt_artifacts/bench_measurements.txt` and `bench_server_768x480.txt`; the other rows were recorded before their server log was deleted (see `RUN_ATTEMPT.md`).
+
+How each total adds up:
+- 256×160, 5 frames, 1 step: 142.4 s load (inferred) + 62.7 s step + 15.9 s fixed = 221.0 s (rounding; matches 221.05 s).
+- 256×160, 5 frames, 3 steps: 93.7 s sampling (31.2 s average; bar running averages 33.6, 31.6, 30.8 s/it) + 15.9 s fixed (text encode, VAE decode, save) = 109.57 s.
+- 256×160, 9 frames, 1 step: 28.6 s step + 26.9 s fixed = 55.50 s.
+- 512×320, 5 frames, 1 step: 41.5 s step + 56.4 s fixed = 97.87 s.
+- 768×480, 5 frames, 1 step: 142.4 s load (inferred) + 87.8 s step + 114.3 s fixed (inferred as the remainder; decode not timed on its own) = 344.5 s (rounding; matches 344.46 s). The 68.7 s step came from a first try on the warm server that the 5-minute command limit stopped during decode, so it has no total or peak. The 12.0 GiB peak is from the completed 87.8 s run.
+
+- **Measured:** all step times, totals, peaks, and the 15.9 / 26.9 / 56.4 s fixed costs (total minus sampling). **Inferred:** the 142.4 s cold load (221.05 − 62.72 − 15.9) and the 114.3 s 768×480 decode (remainder).
+- Time grows linearly with steps once models are loaded: about 31 s per step at 256×160 and 5 frames, plus about 16 s fixed per prompt.
+- Time grows slower than size at these small sizes: against the warm 31 s step at 256×160 and 5 frames, 9 frames (1.5× tokens) took 28.6 s (no real change), 512×320 (4× tokens) took 41.5 s (1.33×), and 768×480 (9× tokens) took 68.7 s and 87.8 s (2.2× and 2.8×).
+- Step time varies on this shared VM: 256×160 5-frame steps measured 19.8–33.6 s across sessions, and 768×480 measured 68.7 and 87.8 s on two tries.
+- **Not measured:** sizes above 768×480, README settings (1280×704, 121 frames, 50 steps), more than 3 steps in one prompt, cfg above 1.0 (the script default 5.0 runs two passes per step, so expect about twice the time per step), GPU times, and memory above 768×480. Peak RSS was 10.0–12.0 GiB up to 768×480; 15 GiB RAM will likely not be enough at full size.
 
 ## Needs
 

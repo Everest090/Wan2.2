@@ -26,6 +26,15 @@ We are excited to introduce **Wan2.2**, a major upgrade to our foundational vide
 - 👍 **Efficient High-Definition Hybrid TI2V**:  Wan2.2 open-sources a 5B model built with our advanced Wan2.2-VAE that achieves a compression ratio of **16×16×4**. This model supports both text-to-video and image-to-video generation at 720P resolution with 24fps and can also run on consumer-grade graphics cards like 4090. It is one of the fastest **720P@24fps** models currently available, capable of serving both the industrial and academic sectors simultaneously.
 
 
+## CPU and GGUF setup in this fork
+
+This fork adds a GGUF (quantized) path for Wan2.2-TI2V-5B that runs through ComfyUI on CPU or NVIDIA GPU:
+
+- [RUN_ATTEMPT.md](RUN_ATTEMPT.md) — report of the CPU run in Freebuff: what worked, timings, and limits.
+- [RUN_ON_GPU.md](RUN_ON_GPU.md) — GGUF setup steps for a GPU machine, plus the one-command options. Only the CPU mode was tested.
+- [download_ti2v5b_gguf.py](download_ti2v5b_gguf.py) — downloads and verifies the 11.6 GB GGUF weight files.
+- [run_gguf_comfyui.sh](run_gguf_comfyui.sh) — one-command setup and run on CPU or GPU. Run `bash Wan2.2/run_gguf_comfyui.sh --check` to verify weights, packages, ComfyUI, and mode (after the first run; before setup it reports the missing packages and ComfyUI as FAIL).
+
 ## Video Demos
 
 <div align="center">
