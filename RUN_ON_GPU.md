@@ -30,9 +30,9 @@ The `--self-test` mode is a fast pre-flight check for a machine that is already 
 - the workflow JSON is valid: sizes are a multiple of 32, the frame count is 4n+1, steps and cfg are positive, every link points to an existing node, and every node class exists in the ComfyUI source;
 - the model file names in the loaders exist through the linked folders.
 
-It starts no server and runs no generation, so it finishes in seconds. It does not prove that a generation works; use a small `--cpu` run for that. In a cleaned state (no ComfyUI or removed packages), it reports those as FAIL until the script sets them up.
+It starts no server and runs no generation, so it finishes in seconds. It does not prove that a generation works; use a small `--cpu` run for that. In a cleaned state (no ComfyUI or removed packages), it reports those as FAIL until the script sets them up. On 2026-12-19 the setup was installed again on CPU and left installed, and both `--check --cpu` and `--self-test --cpu` pass (`run_attempt_artifacts/check_kept_installed_cpu.txt`).
 
-Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. Only CPU mode was tested. On this machine `bash Wan2.2/run_gguf_comfyui.sh --check --gpu` reports `FAIL mode: --gpu requested but CUDA is not available` and the check fails, as designed. In the current cleaned state it also reports the removed setup (`cv2`, `gguf`, `sentencepiece`, ComfyUI, ComfyUI-GGUF) as FAIL until the script is run again. The GPU branch of the script was not run. The manual steps below remain for reference.
+Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. Only CPU mode was tested. On this machine `bash Wan2.2/run_gguf_comfyui.sh --check --gpu` reports `FAIL mode: --gpu requested but CUDA is not available` and the check fails, as designed. In the kept CPU setup state (2026-12-19) it fails only on that mode line. In a cleaned state it also reports the removed setup (`cv2`, `gguf`, `sentencepiece`, ComfyUI, ComfyUI-GGUF) as FAIL until the script is run again. The GPU branch of the script was not run. The manual steps below remain for reference.
 
 ## CPU performance (measured on the 4 vCPU Freebuff VM)
 
