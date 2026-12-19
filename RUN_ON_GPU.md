@@ -34,7 +34,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 ```
 
-With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. Only the workflow shape was checked for image-to-video; a full image-to-video generation was not run.
+With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. A real CPU image-to-video run with `--image` (256×160, 5 frames, 1 step) succeeded on 2026-12-19 (exit 0, 5 frames, MP4). No GPU image-to-video run was made.
 
 The `--self-test` mode is a fast pre-flight check for a machine that is already set up. It runs every `--check` test, then also checks:
 - the setup marker, the ComfyUI checkout, and the ComfyUI-GGUF node are present;
