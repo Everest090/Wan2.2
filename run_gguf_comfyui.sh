@@ -31,6 +31,7 @@ KEEP_SERVER=0
 FORCE_SETUP=0
 CHECK=0
 SELF_TEST=0
+EMIT_WORKFLOW=""
 
 usage() {
   cat <<'EOF'
@@ -50,6 +51,7 @@ Usage: run_gguf_comfyui.sh [options]
   --check              Verify weights, packages, and CPU/GPU mode, then exit
   --self-test          Run --check plus setup, weight links, and workflow checks, then exit
                        (no installs, no server, no generation)
+  --emit-workflow P    Print the workflow JSON with output prefix P and exit
   -h, --help           Show this help
 EOF
 }
@@ -71,6 +73,7 @@ while [ $# -gt 0 ]; do
     --force-setup) FORCE_SETUP=1 ;;
     --check) CHECK=1 ;;
     --self-test) SELF_TEST=1 ;;
+    --emit-workflow) EMIT_WORKFLOW="$2"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
@@ -112,6 +115,11 @@ PYEOF
 for tool in python3 git curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
+
+if [ -n "$EMIT_WORKFLOW" ]; then
+  emit_workflow "$EMIT_WORKFLOW"
+  exit 0
+fi
 
 # ---------- check / self-test mode: verify only, change nothing ----------
 if [ "$CHECK" = "1" ] || [ "$SELF_TEST" = "1" ]; then

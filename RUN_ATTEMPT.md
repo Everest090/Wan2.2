@@ -162,6 +162,30 @@ Notes:
 - **Step time varies on this shared VM:** 256×160 5-frame steps measured 19.8–33.6 s across sessions (24.4 s in run 1, 19.8 s in run 2, about 31 s warm in the table), and 768×480 measured 68.7 and 87.8 s on two tries.
 - **Not measured:** sizes above 768×480, the README settings (1280×704, 121 frames, 50 steps), more than 3 steps in one prompt, cfg above 1.0, GPU times, and memory above 768×480. The script default is cfg 5.0 (see `--help`), which runs two passes per step; expect about twice the time per step (not measured here).
 
+### Rerun the five benchmark rows
+
+`Wan2.2/bench_cpu.py` reruns the five settings in the table above and saves the raw ComfyUI server log for each run in `run_attempt_artifacts/bench_cpu_<n>_<label>.txt`.
+
+First set up the environment once (for example a tiny CPU run), then run the benchmark:
+
+```sh
+bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 1
+python3 Wan2.2/bench_cpu.py
+```
+
+Options: `--port` (default 8188), `--timeout` (seconds per job, default 3600), `--poll` (seconds between `/history` polls, default 5), `--dry-run` (print the five settings only).
+
+What it does:
+- Checks that the venv, ComfyUI, ComfyUI-GGUF, and the three weight links exist. If not, it stops and names what is missing.
+- Starts its own ComfyUI CPU server for row 1 (cold) and keeps it for rows 2–4 (warm). It stops that server and starts a second one for row 5 (cold).
+- Builds each workflow with the shared builder `bash run_gguf_comfyui.sh --emit-workflow PREFIX --width ... --height ... --length ... --steps ... --cfg 1.0 --shift 5.0 --seed 42`, so each row uses the same prompt, cfg 1.0, shift 5.0, and seed 42 as the table.
+- Resets the server `VmHWM` before each job (`/proc/<pid>/clear_refs`), POSTs to `/prompt`, and polls `/history/<id>`.
+- After each job, copies the new part of the server log to `bench_cpu_<n>_<label>.txt`: cold logs include the model load lines, and each warm log holds only its own run. It prints wall time, `VmHWM`, and the `Prompt executed in ...` line for each row, and stops the server at the end.
+
+The five prompts took about 14 minutes in total before, plus two server startups, so expect about 20 minutes on this VM. The jobs write their output PNGs under `ComfyUI/output/bench/` (not in git).
+
+Status: `bench_cpu.py` was tested with `--dry-run` and against a stub ComfyUI HTTP server. That test checked all five settings, the cold/warm server switch, and the five saved log files. The five-row rerun itself was not run here, because ComfyUI is removed in the cleaned state.
+
 ## Run 4 — one-command script test (`run_gguf_comfyui.sh`)
 
 Command (from the workspace root, CPU mode):
@@ -330,5 +354,6 @@ Items marked "local only" are on disk in this workspace but are not in the pushe
 - `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — local only (ignored by `.gitignore`); MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — local only (ignored by `.gitignore`); downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU); only CPU mode was tested, GPU mode is untested
+- `Wan2.2/bench_cpu.py` — reruns the five CPU benchmark rows and saves each raw server log as `run_attempt_artifacts/bench_cpu_<n>_<label>.txt`
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
 - `ComfyUI/` — installed at the workspace root for runs 1–5, then removed in the final cleanup (local only, not in git)
