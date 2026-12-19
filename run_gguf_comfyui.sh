@@ -6,6 +6,7 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
+#   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --seeds 42,7,123
 #   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
 #   bash Wan2.2/run_gguf_comfyui.sh --self-test   # fast check: setup, links, workflow
 set -euo pipefail
@@ -32,6 +33,10 @@ STEPS=50
 CFG=5.0
 SHIFT=5.0
 SEED=42
+PROMPT_FILE=""       # optional file with one prompt per line (blank lines and # lines skipped)
+SEEDS=""             # optional comma-separated seed list for a batch (default: --seed)
+PROMPT_LIST=()       # prompts to run in sequence (set by load_prompts)
+SEED_LIST=()         # seeds to run in sequence (set by load_seeds)
 PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
@@ -44,7 +49,11 @@ usage() {
   cat <<'EOF'
 Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
-  --prompt TEXT        Text prompt
+  --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
+  --prompt-file PATH   Read prompts from PATH: one prompt per line. Blank lines and
+                       lines that start with # are skipped. Each prompt runs in turn.
+  --seeds LIST         Run several seeds in sequence, comma-separated (e.g. 42,7,123).
+                       Every seed runs for every prompt. Default: the --seed value.
   --image PATH         Start from an image (TI2V). The file is copied to ComfyUI/input
                        at run time; in --check/--self-test it is only validated.
                        If --width and/or --height are not given, that side is taken
@@ -74,6 +83,8 @@ while [ $# -gt 0 ]; do
     --cpu) MODE="cpu" ;;
     --gpu) MODE="gpu" ;;
     --prompt) PROMPT="$2"; shift ;;
+    --prompt-file) PROMPT_FILE="$2"; shift ;;
+    --seeds) SEEDS="$2"; shift ;;
     --image) IMAGE="$2"; shift ;;
     --width) WIDTH="$2"; WIDTH_SET=1; shift ;;
     --height) HEIGHT="$2"; HEIGHT_SET=1; shift ;;
@@ -236,6 +247,52 @@ resolve_size_from_image() {
   return 0
 }
 
+# Fill PROMPT_LIST: from --prompt-file (one prompt per line; blank lines and # comment
+# lines are skipped), or the single --prompt value. Returns 1 with a message on stderr.
+load_prompts() {
+  PROMPT_LIST=()
+  if [ -z "$PROMPT_FILE" ]; then
+    PROMPT_LIST=("$PROMPT")
+    return 0
+  fi
+  if [ ! -f "$PROMPT_FILE" ] || [ ! -r "$PROMPT_FILE" ]; then
+    echo "Prompt file not found or not readable: $PROMPT_FILE" >&2
+    return 1
+  fi
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^[[:space:]]*$ ]] || [[ "$line" =~ ^[[:space:]]*# ]]; then continue; fi
+    PROMPT_LIST+=("$line")
+  done < "$PROMPT_FILE"
+  if [ "${#PROMPT_LIST[@]}" -eq 0 ]; then
+    echo "Prompt file has no prompts (empty, or only blank lines and # comments): $PROMPT_FILE" >&2
+    return 1
+  fi
+  return 0
+}
+
+# Fill SEED_LIST: from --seeds "42,7,123", or the single --seed value.
+# Returns 1 with a message on stderr when a seed is not a whole number.
+load_seeds() {
+  SEED_LIST=()
+  if [ -z "$SEEDS" ]; then
+    SEED_LIST=("$SEED")
+    return 0
+  fi
+  if ! [[ "$SEEDS" =~ ^[0-9]+([[:space:]]*,[[:space:]]*[0-9]+)*$ ]]; then
+    echo "Invalid --seeds value: '$SEEDS' (use non-negative whole numbers separated by commas, e.g. 42,7,123)" >&2
+    return 1
+  fi
+  local item
+  local IFS=','
+  for item in $SEEDS; do
+    item="${item//[[:space:]]/}"
+    SEED_LIST+=("$item")
+  done
+  return 0
+}
+
 for tool in python3 git curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
@@ -252,6 +309,14 @@ if [ -n "$EMIT_WORKFLOW" ]; then
       exit 1
     fi
   fi
+  if [ -n "$PROMPT_FILE" ]; then
+    if ! load_prompts; then exit 1; fi
+    PROMPT="${PROMPT_LIST[0]}"
+  fi
+  if [ -n "$SEEDS" ]; then
+    if ! load_seeds; then exit 1; fi
+    SEED="${SEED_LIST[0]}"
+  fi
   emit_workflow "$EMIT_WORKFLOW"
   exit 0
 fi
@@ -263,6 +328,26 @@ if [ "$CHECK" = "1" ] || [ "$SELF_TEST" = "1" ]; then
     log "Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation)."
   else
     log "Check mode: verifying weights, packages, and mode (no installs, no server, no generation)."
+  fi
+
+  # prompt file and seed list (only checked when the option is given)
+  PROMPT_LIST=()
+  SEED_LIST=()
+  if [ -n "$PROMPT_FILE" ]; then
+    if load_prompts; then
+      log "OK   prompt-file: $PROMPT_FILE (${#PROMPT_LIST[@]} prompt(s))"
+    else
+      echo "FAIL prompt-file: $PROMPT_FILE"
+      FAIL=1
+    fi
+  fi
+  if [ -n "$SEEDS" ]; then
+    if load_seeds; then
+      log "OK   seeds: ${#SEED_LIST[@]} seed(s): ${SEED_LIST[*]}"
+    else
+      echo "FAIL seeds: $SEEDS"
+      FAIL=1
+    fi
   fi
 
   # weights against manifest.json
@@ -421,7 +506,11 @@ PYEOF
     if ! command -v python3 >/dev/null 2>&1; then
       FAIL=1
     else
-      WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" WAN_IMAGE_PATH="$IMAGE" python3 - <<'PYEOF' || FAIL=1
+      # Validate the workflow with the first prompt and first seed of the selected set.
+      if [ "${#PROMPT_LIST[@]}" -gt 0 ]; then PROMPT="${PROMPT_LIST[0]}"; fi
+      if [ "${#SEED_LIST[@]}" -gt 0 ]; then SEED="${SEED_LIST[0]}"; fi
+      WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" WAN_IMAGE_PATH="$IMAGE" \
+      WAN_EXPECT_PROMPT="$PROMPT" WAN_EXPECT_SEED="$SEED" python3 - <<'PYEOF' || FAIL=1
 import json, os, sys
 
 wf = json.loads(os.environ["WAN_WORKFLOW"])
@@ -510,6 +599,19 @@ for ct, field, folder in [("UnetLoaderGGUF", "unet_name", "diffusion_models"),
         else:
             print(f"FAIL workflow: {ct} asks for models/{folder}/{name}, file not found"); bad += 1
 
+# 5. the positive prompt and the seed match the selected values
+want_prompt = os.environ["WAN_EXPECT_PROMPT"]
+want_seed = int(os.environ["WAN_EXPECT_SEED"])
+texts = [n["inputs"].get("text") for n in wf.values() if n["class_type"] == "CLIPTextEncode"]
+if want_prompt not in texts:
+    print("FAIL workflow: no CLIPTextEncode node holds the selected prompt"); bad += 1
+for n in wf.values():
+    if n["class_type"] == "KSampler":
+        if n["inputs"].get("seed") != want_seed:
+            print(f"FAIL workflow: KSampler seed is {n['inputs'].get('seed')}, expected {want_seed}"); bad += 1
+        else:
+            print(f"OK   workflow: prompt and seed match the selected values (seed {want_seed})")
+
 print(f"OK   workflow: {len(wf)} nodes validated" if not bad else f"FAIL workflow: {bad} problem(s)")
 sys.exit(1 if bad else 0)
 PYEOF
@@ -548,6 +650,12 @@ PYEOF
     log "Size: ${WIDTH}x${HEIGHT} (from image ${IMG_W}x${IMG_H}; rounded to multiples of 32)"
   fi
 fi
+
+# Validate the prompt file and seed list before any setup work.
+if ! load_prompts; then exit 1; fi
+if ! load_seeds; then exit 1; fi
+if [ -n "$PROMPT_FILE" ]; then log "Prompt file: $PROMPT_FILE (${#PROMPT_LIST[@]} prompt(s))"; fi
+if [ -n "$SEEDS" ]; then log "Seeds: ${SEED_LIST[*]} (${#SEED_LIST[@]})"; fi
 
 # ---------- 1. weights ----------
 if [ ! -f "$WEIGHTS_DIR/manifest.json" ]; then
@@ -669,12 +777,19 @@ else
 fi
 
 # ---------- 7. submit workflow and wait ----------
-RUN_PREFIX="wan_run/run_$(date +%Y%m%d_%H%M%S)"
-log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}"
-if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
+# Run one job: emit the workflow for PREFIX (which carries PROMPT and SEED), wait, and
+# write the frames and the MP4.
+run_one() {
+  local prefix="$1"
+  local run_base out_dir mp4 workflow_json frames ffmpeg
+  run_base="$(basename "$prefix")"
+  out_dir="$COMFY/output/$(dirname "$prefix")"
+  mp4="$SCRIPT_DIR/wan2.2_ti2v_5b_${run_base}.mp4"
+  log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}, seed ${SEED}"
+  if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
 
-WORKFLOW_JSON="$(emit_workflow "$RUN_PREFIX")"
-WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$WORKFLOW_JSON" python - <<'PYEOF'
+  workflow_json="$(emit_workflow "$prefix")"
+  WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$workflow_json" python - <<'PYEOF'
 import json, os, sys, time, urllib.error, urllib.request, uuid
 
 e = os.environ
@@ -717,25 +832,45 @@ else:
     sys.exit(1)
 PYEOF
 
-RUN_BASE="$(basename "$RUN_PREFIX")"
-OUT_DIR="$COMFY/output/$(dirname "$RUN_PREFIX")"
-FRAMES=$(find "$OUT_DIR" -maxdepth 1 -name "${RUN_BASE}_*.png" 2>/dev/null | wc -l | tr -d ' ')
-log "Done. $FRAMES frames in $OUT_DIR (files ${RUN_BASE}_*.png)"
+  frames=$(find "$out_dir" -maxdepth 1 -name "${run_base}_*.png" 2>/dev/null | wc -l | tr -d ' ')
+  log "Done. $frames frames in $out_dir (files ${run_base}_*.png)"
 
-# ---------- 8. optional MP4 ----------
-# Use ffmpeg on PATH, or the binary bundled with imageio-ffmpeg in the active venv.
-MP4="$SCRIPT_DIR/wan2.2_ti2v_5b_${RUN_BASE}.mp4"
-FFMPEG="$(command -v ffmpeg || true)"
-if [ -z "$FFMPEG" ]; then
-  FFMPEG="$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" 2>/dev/null || true)"
-fi
-if [ "$FRAMES" -gt 1 ] && [ -x "$FFMPEG" ]; then
-  if "$FFMPEG" -y -loglevel error -framerate 24 -pattern_type glob -i "$OUT_DIR/${RUN_BASE}_*.png" \
-      -c:v libx264 -pix_fmt yuv420p -crf 18 "$MP4"; then
-    log "Video: $MP4"
-  else
-    log "MP4 conversion failed. Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
+  # ---------- 8. optional MP4 ----------
+  # Use ffmpeg on PATH, or the binary bundled with imageio-ffmpeg in the active venv.
+  ffmpeg="$(command -v ffmpeg || true)"
+  if [ -z "$ffmpeg" ]; then
+    ffmpeg="$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())" 2>/dev/null || true)"
   fi
+  if [ "$frames" -gt 1 ] && [ -x "$ffmpeg" ]; then
+    if "$ffmpeg" -y -loglevel error -framerate 24 -pattern_type glob -i "$out_dir/${run_base}_*.png" \
+        -c:v libx264 -pix_fmt yuv420p -crf 18 "$mp4"; then
+      log "Video: $mp4"
+    else
+      log "MP4 conversion failed. Frames are in $out_dir (files ${run_base}_*.png)"
+    fi
+  else
+    log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $out_dir (files ${run_base}_*.png)"
+  fi
+}
+
+RUN_TS="$(date +%Y%m%d_%H%M%S)"
+TOTAL_RUNS=$(( ${#PROMPT_LIST[@]} * ${#SEED_LIST[@]} ))
+if [ "$TOTAL_RUNS" -eq 1 ]; then
+  # One prompt and one seed: keep the plain run prefix used before.
+  PROMPT="${PROMPT_LIST[0]}"
+  SEED="${SEED_LIST[0]}"
+  run_one "wan_run/run_${RUN_TS}"
 else
-  log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $OUT_DIR (files ${RUN_BASE}_*.png)"
+  log "Batch: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
+  RUN_NUM=0
+  for pi in "${!PROMPT_LIST[@]}"; do
+    for si in "${!SEED_LIST[@]}"; do
+      RUN_NUM=$((RUN_NUM + 1))
+      PROMPT="${PROMPT_LIST[$pi]}"
+      SEED="${SEED_LIST[$si]}"
+      log "Run $RUN_NUM of $TOTAL_RUNS: prompt $((pi + 1)) of ${#PROMPT_LIST[@]}, seed $SEED"
+      log "Prompt: $PROMPT"
+      run_one "wan_run/run_${RUN_TS}_p$((pi + 1))_n$((si + 1))_seed${SEED}"
+    done
+  done
 fi

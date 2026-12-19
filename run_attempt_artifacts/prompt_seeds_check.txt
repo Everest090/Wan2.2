@@ -1,0 +1,52 @@
+== --check plain ==
+[wan-run] CHECK PASSED
+rc=0
+== --self-test plain ==
+OK   workflow: prompt and seed match the selected values (seed 42)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+rc=0
+== --check --prompt-file (2 prompts, CRLF, comments, no final newline) ==
+[wan-run] OK   prompt-file: /tmp/prompts_test.txt (2 prompt(s))
+[wan-run] CHECK PASSED
+rc=0
+== --self-test --prompt-file --seeds '42, 7,123' ==
+[wan-run] OK   prompt-file: /tmp/prompts_test.txt (2 prompt(s))
+[wan-run] OK   seeds: 3 seed(s): 42 7 123
+OK   workflow: prompt and seed match the selected values (seed 42)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+rc=0
+== --check --prompt-file missing ==
+Prompt file not found or not readable: /tmp/nope.txt
+FAIL prompt-file: /tmp/nope.txt
+[wan-run] CHECK FAILED
+rc=1
+== --check --prompt-file empty/comments only ==
+Prompt file has no prompts (empty, or only blank lines and # comments): /tmp/prompts_empty.txt
+FAIL prompt-file: /tmp/prompts_empty.txt
+[wan-run] CHECK FAILED
+rc=1
+== --self-test --seeds invalid values ==
+seeds='42,,7': rc=1 Invalid --seeds value: '42,,7' (use non-negative whole numbers separated by commas, e.g. 42,7,123) FAIL seeds: 42,,7 
+seeds='-1': rc=1 Invalid --seeds value: '-1' (use non-negative whole numbers separated by commas, e.g. 42,7,123) FAIL seeds: -1 
+seeds='abc': rc=1 Invalid --seeds value: 'abc' (use non-negative whole numbers separated by commas, e.g. 42,7,123) FAIL seeds: abc 
+seeds='1,': rc=1 Invalid --seeds value: '1,' (use non-negative whole numbers separated by commas, e.g. 42,7,123) FAIL seeds: 1, 
+seeds='': rc=0 
+== --emit-workflow --prompt-file --seeds 7,9 ==
+nodes 10 seed 7 positive 'A red ball bounces on a wooden table.' negative ''
+== --emit-workflow --seeds bad ==
+rc=1 stdout_len=0 stderr=Invalid --seeds value: '1,x' (use non-negative whole numbers separated by commas, e.g. 42,7,123)
+== --emit-workflow --prompt-file missing ==
+rc=1 stdout_len=0 stderr=Prompt file not found or not readable: /tmp/nope.txt
+== --self-test --image + prompt-file + seeds ==
+[wan-run] OK   prompt-file: /tmp/prompts_test.txt (2 prompt(s))
+[wan-run] OK   seeds: 2 seed(s): 7 9
+[wan-run] OK   size: 832x1120 (image is 832x1104; rounded to multiples of 32)
+OK   workflow: LoadImage node 11 uses i2v_input.JPG
+OK   workflow: node 6 start_image <- LoadImage 11
+OK   workflow: node 11 LoadImage
+OK   workflow: prompt and seed match the selected values (seed 7)
+OK   workflow: 11 nodes validated
+[wan-run] CHECK PASSED
+rc=0
