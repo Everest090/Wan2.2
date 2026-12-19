@@ -23,6 +23,10 @@ IMAGE=""             # optional start image for TI2V (copied to ComfyUI/input)
 IMAGE_NAME=""
 WIDTH=1280
 HEIGHT=704
+WIDTH_SET=0         # 1 when --width was given on the command line
+HEIGHT_SET=0        # 1 when --height was given on the command line
+IMG_W=0             # pixel size of the start image (read when --image is used)
+IMG_H=0
 LENGTH=121
 STEPS=50
 CFG=5.0
@@ -43,8 +47,10 @@ Usage: run_gguf_comfyui.sh [options]
   --prompt TEXT        Text prompt
   --image PATH         Start from an image (TI2V). The file is copied to ComfyUI/input
                        at run time; in --check/--self-test it is only validated.
-  --width N            Video width  (default 1280, must be a multiple of 32)
-  --height N           Video height (default 704, must be a multiple of 32)
+                       If --width and/or --height are not given, that side is taken
+                       from the image and rounded to the nearest multiple of 32.
+  --width N            Video width  (default 1280, or from --image; multiple of 32)
+  --height N           Video height (default 704, or from --image; multiple of 32)
   --length N           Frame count (default 121, must be 4n+1)
   --steps N            Sampling steps (default 50)
   --cfg F              Classifier-free guidance scale (default 5.0)
@@ -69,8 +75,8 @@ while [ $# -gt 0 ]; do
     --gpu) MODE="gpu" ;;
     --prompt) PROMPT="$2"; shift ;;
     --image) IMAGE="$2"; shift ;;
-    --width) WIDTH="$2"; shift ;;
-    --height) HEIGHT="$2"; shift ;;
+    --width) WIDTH="$2"; WIDTH_SET=1; shift ;;
+    --height) HEIGHT="$2"; HEIGHT_SET=1; shift ;;
     --length) LENGTH="$2"; shift ;;
     --steps) STEPS="$2"; shift ;;
     --cfg) CFG="$2"; shift ;;
@@ -131,11 +137,121 @@ print(json.dumps(prompt))
 PYEOF
 }
 
+# Print "W H" for an image file (PNG, JPEG, GIF, BMP, WebP). Uses only the Python standard library.
+image_size() {
+  python3 - "$1" <<'PYEOF'
+import struct, sys
+
+def fail(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(1)
+
+try:
+    with open(sys.argv[1], "rb") as f:
+        d = f.read()
+except OSError as e:
+    fail(f"cannot read file: {e}")
+
+def png(d):
+    if d[:8] != b"\x89PNG\r\n\x1a\n" or d[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", d[16:24])
+
+def gif(d):
+    if d[:6] not in (b"GIF87a", b"GIF89a"):
+        return None
+    return struct.unpack("<HH", d[6:10])
+
+def bmp(d):
+    if d[:2] != b"BM" or len(d) < 26:
+        return None
+    w, h = struct.unpack("<ii", d[18:26])
+    return abs(w), abs(h)
+
+def webp(d):
+    if d[:4] != b"RIFF" or d[8:12] != b"WEBP":
+        return None
+    kind = d[12:16]
+    if kind == b"VP8X":
+        return 1 + int.from_bytes(d[24:27], "little"), 1 + int.from_bytes(d[27:30], "little")
+    if kind == b"VP8 ":
+        return (struct.unpack("<H", d[26:28])[0] & 0x3FFF,
+                struct.unpack("<H", d[28:30])[0] & 0x3FFF)
+    if kind == b"VP8L":
+        bits = struct.unpack("<I", d[21:25])[0]
+        return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
+    return None
+
+def jpeg(d):
+    if d[:2] != b"\xff\xd8":
+        return None
+    i, n = 2, len(d)
+    while i + 4 <= n:
+        if d[i] != 0xFF:
+            i += 1
+            continue
+        while i < n and d[i] == 0xFF:
+            i += 1
+        if i >= n:
+            break
+        marker = d[i]
+        i += 1
+        if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+            continue
+        if i + 2 > n:
+            break
+        seglen = struct.unpack(">H", d[i:i+2])[0]
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            if i + 7 > n:
+                break
+            h, w = struct.unpack(">HH", d[i+3:i+7])
+            return w, h
+        i += seglen
+    return None
+
+for fn in (png, jpeg, gif, bmp, webp):
+    size = fn(d)
+    if size and size[0] > 0 and size[1] > 0:
+        print(size[0], size[1])
+        sys.exit(0)
+fail("unsupported or damaged image (need PNG, JPEG, GIF, BMP, or WebP)")
+PYEOF
+}
+
+# When --image is used and --width/--height are not given, take that side from the
+# image. Round it to the nearest multiple of 32 (minimum 32) so the workflow is valid.
+resolve_size_from_image() {
+  local dims
+  if ! dims="$(image_size "$IMAGE")"; then
+    return 1
+  fi
+  read -r IMG_W IMG_H <<< "$dims"
+  local r
+  if [ "$WIDTH_SET" = "0" ]; then
+    r=$(( (IMG_W + 16) / 32 * 32 )); [ "$r" -lt 32 ] && r=32; WIDTH="$r"
+  fi
+  if [ "$HEIGHT_SET" = "0" ]; then
+    r=$(( (IMG_H + 16) / 32 * 32 )); [ "$r" -lt 32 ] && r=32; HEIGHT="$r"
+  fi
+  return 0
+}
+
 for tool in python3 git curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 
 if [ -n "$EMIT_WORKFLOW" ]; then
+  # stdout must stay pure JSON, so errors go to stderr.
+  if [ -n "$IMAGE" ] && { [ "$WIDTH_SET" = "0" ] || [ "$HEIGHT_SET" = "0" ]; }; then
+    if [ ! -f "$IMAGE" ] || [ ! -r "$IMAGE" ] || [ ! -s "$IMAGE" ]; then
+      echo "Cannot read image size: $IMAGE not found, not readable, or empty" >&2
+      exit 1
+    fi
+    if ! resolve_size_from_image; then
+      echo "Cannot read image size: $IMAGE" >&2
+      exit 1
+    fi
+  fi
   emit_workflow "$EMIT_WORKFLOW"
   exit 0
 fi
@@ -235,7 +351,18 @@ if not (m or "").startswith("image/"):
     sys.exit(1)
 print(f"OK   image: {p} ({m})")
 PYEOF
-    then :; else FAIL=1; fi
+    then
+      if resolve_size_from_image; then
+        if [ "$WIDTH_SET" = "0" ] || [ "$HEIGHT_SET" = "0" ]; then
+          log "OK   size: ${WIDTH}x${HEIGHT} (image is ${IMG_W}x${IMG_H}; rounded to multiples of 32)"
+        else
+          log "OK   size: ${WIDTH}x${HEIGHT} (given; image is ${IMG_W}x${IMG_H})"
+        fi
+      else
+        echo "FAIL image: cannot read the pixel size of $IMAGE (need PNG, JPEG, GIF, BMP, or WebP)"
+        FAIL=1
+      fi
+    else FAIL=1; fi
   fi
 
   # CPU or GPU mode
@@ -412,6 +539,13 @@ PYEOF
   then
     echo "Not an image file type: $IMAGE" >&2
     exit 1
+  fi
+  if ! resolve_size_from_image; then
+    echo "Cannot read the pixel size of $IMAGE (need PNG, JPEG, GIF, BMP, or WebP)" >&2
+    exit 1
+  fi
+  if [ "$WIDTH_SET" = "0" ] || [ "$HEIGHT_SET" = "0" ]; then
+    log "Size: ${WIDTH}x${HEIGHT} (from image ${IMG_W}x${IMG_H}; rounded to multiples of 32)"
   fi
 fi
 

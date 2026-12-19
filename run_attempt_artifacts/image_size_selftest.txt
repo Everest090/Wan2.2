@@ -1,0 +1,17 @@
+== self-test --image examples/i2v_input.JPG ==
+OK   image: examples/i2v_input.JPG (image/jpeg)
+[wan-run] OK   size: 832x1120 (image is 832x1104; rounded to multiples of 32)
+OK   workflow: node 6 start_image <- LoadImage 11
+OK   workflow: 11 nodes validated
+[wan-run] CHECK PASSED
+rc=0
+== emit-workflow with temp PNGs (width x height) ==
+size_100x50.png: 96 x 64 nodes 11
+size_1x1.png: 32 x 32 nodes 11
+size_16x16.png: 32 x 32 nodes 11
+== self-test --image /tmp/size_100x50.png ==
+OK   image: /tmp/size_100x50.png (image/png)
+[wan-run] OK   size: 96x64 (image is 100x50; rounded to multiples of 32)
+OK   workflow: 11 nodes validated
+[wan-run] CHECK PASSED
+rc=0

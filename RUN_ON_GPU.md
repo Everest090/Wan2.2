@@ -41,6 +41,8 @@ bash Wan2.2/test_run_options.sh
 
 With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. A real CPU image-to-video run with `--image` (256×160, 5 frames, 1 step) succeeded on 2026-12-19 (exit 0, 5 frames, MP4). No GPU image-to-video run was made.
 
+When `--image` is used and `--width` and/or `--height` are not given, the script reads the image's own pixel size and sets that side of the workflow to the nearest multiple of 32 (minimum 32). For example, `examples/i2v_input.JPG` is 832×1104, so the workflow gets 832×1120. If one side is given with `--width` or `--height`, only the other side comes from the image. The script reads the size with the Python standard library for PNG, JPEG, GIF, BMP, and WebP files. `--check` and `--self-test` print the chosen size, and `--self-test` checks the workflow size rules (multiple of 32). In `--emit-workflow` with `--image` and no size options, a missing or unreadable image exits 1 with a message on stderr. If both `--width` and `--height` are given, the image is not opened in `--emit-workflow`.
+
 The `--self-test` mode is a fast pre-flight check for a machine that is already set up. It runs every `--check` test, then also checks:
 - the setup marker, the ComfyUI checkout, and the ComfyUI-GGUF node are present;
 - the three weight links in `ComfyUI/models/` point at the right files in `Wan2.2-TI2V-5B-GGUF/`;
