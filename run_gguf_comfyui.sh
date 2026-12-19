@@ -31,6 +31,7 @@ SEED=42
 PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
+SETUP_ONLY=0
 CHECK=0
 SELF_TEST=0
 EMIT_WORKFLOW=""
@@ -52,6 +53,8 @@ Usage: run_gguf_comfyui.sh [options]
   --port N             ComfyUI port (default 8188)
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
+  --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
+                       then exit (no server, no generation)
   --check              Verify weights, packages, and CPU/GPU mode, then exit
   --self-test          Run --check plus setup, weight links, and workflow checks, then exit
                        (no installs, no server, no generation)
@@ -76,6 +79,7 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift ;;
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
+    --setup-only) SETUP_ONLY=1 ;;
     --check) CHECK=1 ;;
     --self-test) SELF_TEST=1 ;;
     --emit-workflow) EMIT_WORKFLOW="$2"; shift ;;
@@ -461,6 +465,13 @@ mkdir -p "$COMFY/models/diffusion_models" "$COMFY/models/text_encoders" "$COMFY/
 ln -sfn "$WEIGHTS_DIR/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf" "$COMFY/models/diffusion_models/"
 ln -sfn "$WEIGHTS_DIR/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "$COMFY/models/text_encoders/"
 ln -sfn "$WEIGHTS_DIR/vae/wan2.2_vae.safetensors" "$COMFY/models/vae/"
+
+# --setup-only stops here: no server, no generation.
+if [ "$SETUP_ONLY" = "1" ]; then
+  log "Setup only: weights, venv, packages, ComfyUI, and weight links are ready."
+  log "No server started and no generation run. Use --check to verify, or run without --setup-only to generate."
+  exit 0
+fi
 
 # Copy the start image (TI2V) into ComfyUI/input so LoadImage can read it.
 if [ -n "$IMAGE" ]; then

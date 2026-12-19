@@ -1,0 +1,48 @@
+== date: 2026-12-19T02:42:17Z ==
+== setup-only on existing install ==
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Environment already set up (use --force-setup to redo).
+[wan-run] Setup only: weights, venv, packages, ComfyUI, and weight links are ready.
+[wan-run] No server started and no generation run. Use --check to verify, or run without --setup-only to generate.
+rc=0
+== setup-only --force-setup (real install path) ==
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Installing Python packages and ComfyUI (first run only) ...
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+diffusers 0.39.0 requires huggingface-hub<2.0,>=0.34.0, but you have huggingface-hub 2.8.0 which is incompatible.
+[wan-run] Setup done.
+[wan-run] Setup only: weights, venv, packages, ComfyUI, and weight links are ready.
+[wan-run] No server started and no generation run. Use --check to verify, or run without --setup-only to generate.
+rc=0
+== check flagless ==
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+rc=0
+== self-test ==
+OK   workflow: VAELoader finds models/vae/wan2.2_vae.safetensors
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+rc=0

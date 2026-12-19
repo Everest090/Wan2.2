@@ -14,6 +14,9 @@ bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
 # smaller/faster settings
 bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
 
+# install only (weights, venv, packages, ComfyUI, weight links); no server, no generation
+bash Wan2.2/run_gguf_comfyui.sh --setup-only --cpu
+
 # start from an image (TI2V): the file is copied to ComfyUI/input at run time
 bash Wan2.2/run_gguf_comfyui.sh --cpu --image /path/to/start.png --width 256 --height 160 --length 5 --steps 2
 
