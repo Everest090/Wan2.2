@@ -52,3 +52,32 @@ FAIL ComfyUI-GGUF node missing
 FAIL mode: --gpu requested but CUDA is not available (install a CUDA build of torch or use --cpu)
 [wan-run] CHECK FAILED
 # exit: 1
+
+# --- after full CPU setup and two real runs (2026-12-19) ---
+# bash run_gguf_comfyui.sh --check
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+# exit: 0

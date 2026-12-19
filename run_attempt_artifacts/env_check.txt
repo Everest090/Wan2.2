@@ -33,3 +33,13 @@ import decord OK 0.6.0 VideoReader frames: 5 frame shape: (160, 256, 3)
 --- pip check ---
 No broken requirements found.
 pip_check_exit=0
+--- end-to-end decord auto-fix check (2026-12-19) ---
+start: .venv decord 0.6.0 WHEEL tag set to cp36-cp36m-manylinux2010_x86_64 and RECORD lines for WHEEL/top_level.txt made stale (as a reinstall leaves them)
+pip check before: decord 0.6.0 is not supported on this platform (exit 1)
+run 1: bash run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 -> "[wan-run] decord metadata fixed: WHEEL tag, RECORD WHEEL, RECORD top_level.txt", STATUS: success, OUTPUTS: 5 frames, exit 0
+note: after that setup, pip check still showed "kernels 0.19.3 has requirement huggingface-hub>=1.32.0, but you have huggingface-hub 0.36.2." The setup step was changed to uninstall the optional kernels package with the other conflicting packages.
+run 2: same command with --force-setup -> no "decord metadata fixed" line; WHEEL and RECORD sha256 unchanged; STATUS: success, OUTPUTS: 5 frames, exit 0
+pip check after setup: No broken requirements found. (exit 0); kernels not installed
+bash run_gguf_comfyui.sh --check: OK pip check, CHECK PASSED (exit 0)
+cleanup: ComfyUI, marker, server log, and the two new MP4s removed; setup packages uninstalled; opencv-python 4.11.0.86 reinstalled
+after cleanup: pip freeze matches the 154-package baseline; pip check exit 0; decord WHEEL, RECORD, top_level.txt match the fixed backups

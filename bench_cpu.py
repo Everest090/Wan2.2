@@ -26,6 +26,7 @@ VENV_PY = os.path.join(SCRIPT_DIR, ".venv", "bin", "python")
 COMFY = os.path.join(WORKSPACE, "ComfyUI")
 ARTIFACTS = os.path.join(SCRIPT_DIR, "run_attempt_artifacts")
 RUN_SCRIPT = os.path.join(SCRIPT_DIR, "run_gguf_comfyui.sh")
+FIX_SCRIPT = os.path.join(SCRIPT_DIR, "fix_decord_metadata.py")
 
 PROMPT = "A red ball bouncing on a table"
 CFG, SHIFT, SEED = 1.0, 5.0, 42
@@ -67,6 +68,12 @@ def server_up(port):
 
 
 def check_setup():
+    if os.access(VENV_PY, os.X_OK) and os.path.isfile(FIX_SCRIPT):
+        out = subprocess.run([VENV_PY, FIX_SCRIPT], capture_output=True, text=True)
+        if out.returncode != 0:
+            sys.exit("fix_decord_metadata.py failed: " + (out.stderr or out.stdout).strip())
+        if out.stdout.strip():
+            log(out.stdout.strip())
     missing = []
     if not os.access(VENV_PY, os.X_OK):
         missing.append("venv python")

@@ -177,6 +177,12 @@ for name in mods:
         print(f"FAIL package: {name}: {type(e).__name__}: {e}"); bad += 1
 sys.exit(1 if bad else 0)
 PYEOF
+    if PC="$("$VENV/bin/python" -m pip check 2>&1)"; then
+      log "OK   pip check: $PC"
+    else
+      echo "FAIL pip check: $PC"
+      FAIL=1
+    fi
   else
     echo "FAIL venv: $VENV not found (run without --check to create it)"
     FAIL=1
@@ -364,7 +370,8 @@ if [ ! -f "$MARKER" ] || [ "$FORCE_SETUP" = "1" ]; then
   pip install -q gguf sentencepiece protobuf imageio-ffmpeg
   pip install -q -r "$COMFY/requirements.txt"
   # ComfyUI requirements may upgrade these; pin back to the versions the Wan repo expects.
-  pip uninstall -y opencv-python opencv-python-headless >/dev/null 2>&1 || true
+  # `kernels` conflicts with the pinned huggingface-hub and is optional, so remove it (pip check stays clean).
+  pip uninstall -y opencv-python opencv-python-headless kernels >/dev/null 2>&1 || true
   pip install -q "opencv-python-headless==4.11.0.86" "numpy==1.26.4" "transformers==4.51.3" \
     "huggingface-hub<2" "tokenizers<0.22" "scipy<1.16" "librosa<1.0" "pyarrow<21" "contourpy<1.4"
   touch "$MARKER"

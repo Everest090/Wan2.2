@@ -33,7 +33,8 @@ This fork adds a GGUF (quantized) path for Wan2.2-TI2V-5B that runs through Comf
 - [RUN_ATTEMPT.md](RUN_ATTEMPT.md) — report of the CPU run in Freebuff: what worked, timings, and limits.
 - [RUN_ON_GPU.md](RUN_ON_GPU.md) — GGUF setup steps for a GPU machine, plus the one-command options.
 - [download_ti2v5b_gguf.py](download_ti2v5b_gguf.py) — downloads and verifies the 11.6 GB GGUF weight files. Add `--check` to verify existing files without downloading or writing `manifest.json`.
-- [run_gguf_comfyui.sh](run_gguf_comfyui.sh) — one-command setup and run on CPU or GPU. From the fork root, run `bash run_gguf_comfyui.sh --check` to verify weights, packages, ComfyUI, and mode (after the first run; before setup it reports the missing packages and ComfyUI as FAIL). In the Freebuff workspace the repo sits in `Wan2.2/`, so the path there is `bash Wan2.2/run_gguf_comfyui.sh --check`.
+- [run_gguf_comfyui.sh](run_gguf_comfyui.sh) — one-command setup and run on CPU or GPU. From the fork root, run `bash run_gguf_comfyui.sh --check` to verify weights, packages, ComfyUI, `pip check`, and mode (after the first run; before setup it reports the missing packages and ComfyUI as FAIL). In the Freebuff workspace the repo sits in `Wan2.2/`, so the path there is `bash Wan2.2/run_gguf_comfyui.sh --check`.
+- [fix_decord_metadata.py](fix_decord_metadata.py) — fixes the decord 0.6.0 wheel metadata so `pip check` exits 0. `run_gguf_comfyui.sh` and the manual steps in `RUN_ON_GPU.md` run it for you.
 
 ## Video Demos
 

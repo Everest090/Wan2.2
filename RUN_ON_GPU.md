@@ -5,7 +5,7 @@ Only the CPU mode was tested here. This machine has no GPU, so no GPU run was ma
 
 ## One-command option
 
-`run_gguf_comfyui.sh` does steps 1–6 below for you (downloads weights if missing, sets up the venv and ComfyUI, links the weights, starts the server, submits the job, stops the server) on CPU or GPU. The examples below use the path `Wan2.2/run_gguf_comfyui.sh`: run them from the folder that contains the cloned `Wan2.2/` folder. From inside the fork root, use `bash run_gguf_comfyui.sh` instead.
+`run_gguf_comfyui.sh` does steps 1–6 below for you (downloads weights if missing, sets up the venv and ComfyUI, links the weights, starts the server, submits the job, stops the server) on CPU or GPU. On every run it also calls `fix_decord_metadata.py` after activating `.venv`, so `pip check` passes even after a `decord` reinstall. The examples below use the path `Wan2.2/run_gguf_comfyui.sh`: run them from the folder that contains the cloned `Wan2.2/` folder. From inside the fork root, use `bash run_gguf_comfyui.sh` instead.
 
 ```sh
 # GPU (auto-detects CUDA; use --gpu to force it)
@@ -89,6 +89,7 @@ ls -l Wan2.2-TI2V-5B-GGUF/diffusion_models Wan2.2-TI2V-5B-GGUF/text_encoders Wan
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
+python fix_decord_metadata.py   # no-op if decord is absent; fixes decord 0.6.0 metadata if present
 pip install --upgrade pip
 pip install torch torchvision torchaudio
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
@@ -99,6 +100,8 @@ The last line must print `True`. If it prints `False`, install the CUDA build th
 ```sh
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 ```
+
+If you install `decord` later (for example from `requirements_s2v.txt`), run `python fix_decord_metadata.py` again with the venv active. Its wheel has a wrong platform tag, and this script fixes the metadata so `pip check` exits 0.
 
 ## 3. Install ComfyUI and the GGUF node
 
@@ -128,6 +131,7 @@ ln -sf "$G/vae/wan2.2_vae.safetensors" ComfyUI/models/vae/
 
 ```sh
 source Wan2.2/.venv/bin/activate
+python Wan2.2/fix_decord_metadata.py   # no-op if missing or already fixed
 cd ComfyUI
 python main.py --listen 127.0.0.1 --port 8188
 ```
