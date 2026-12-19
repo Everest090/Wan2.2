@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (seconds)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check every script option in one command (no server, no generation)
+# check every script option in one command (22 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -27,7 +27,7 @@ Prints the size, settings, and planned job lines, then exits. No setup, no serve
 
 ## Small CPU run
 
-On this 4 vCPU, 16 GB RAM VM: about 45 s per step at 256×160 with 1 step, plus model load time. A cold run takes about 3 minutes; a warm server about 2 minutes.
+On this 4 vCPU, 16 GB RAM VM: a cold single run (256×160, 5 frames, 1 step) took 150.40 s of prompt time at closeout (about 3 minutes including server start), and a warm job on a reused server took 97.96 s. Step time at 256×160 was 29–63 s in the 2026-12-19 benchmark, depending on load on this shared VM.
 
 ```sh
 bash Wan2.2/run_gguf_comfyui.sh --cpu \
@@ -35,7 +35,7 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu \
   --width 256 --height 160 --length 5 --steps 1
 ```
 
-Frames go to `ComfyUI/output/wan_run/`. The MP4 is written next to the script as `wan2.2_ti2v_5b_run_<time>.mp4`.
+Frames go to `ComfyUI/output/wan_run/`. The MP4 is written next to the script as `wan2.2_ti2v_5b_run_<time>.mp4`. Each job also saves its own ComfyUI server log to `run_attempt_artifacts/run_logs/<run name>.log` (ignored by git).
 
 ## Start from an image
 
@@ -64,11 +64,11 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt \
   --width 256 --height 160 --length 5 --steps 1
 ```
 
-Runs prompt 1 with seed 42, prompt 1 with seed 7, prompt 2 with seed 42, then prompt 2 with seed 7. Each job has its own file prefix and MP4 name.
+Runs prompt 1 with seed 42, prompt 1 with seed 7, prompt 2 with seed 42, then prompt 2 with seed 7. Each job has its own file prefix and MP4 name. A real 2×2 run like this took about 7 minutes here on 2026-12-19 and wrote 4 MP4s.
 
 ## On an NVIDIA GPU (24 GB VRAM or more)
 
-The GPU path is untested because no GPU was available in this workspace.
+The GPU path is untested because no GPU was available in this workspace. On this machine the first command fails as designed with `FAIL mode: --gpu requested but CUDA is not available`.
 
 ```sh
 bash Wan2.2/run_gguf_comfyui.sh --check --gpu
@@ -86,8 +86,9 @@ See `RUN_ON_GPU.md` for details and the manual steps.
 bash Wan2.2/run_gguf_comfyui.sh --cpu --keep-server --width 256 --height 160 --length 5 --steps 1
 # the next run logs "ComfyUI already running on port 8188; reusing it."
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 1
-# stop it when done
-pkill -f "main.py --listen"
+# stop it when done (find the pid, then kill it)
+pgrep -af 'main\.py --listen'
+# kill <pid>
 ```
 
 ## Install only, verify, then remove
@@ -107,10 +108,11 @@ Cleanup keeps the weights, `.venv`, and MP4 files.
 Freebuff checkpoints hold at most 4 GiB, so `Wan2.2/.venv/`, `ComfyUI/`, and `Wan2.2/Wan2.2-TI2V-5B-GGUF/` are not kept. The scripts, docs, logs, and MP4 files are kept. To rebuild:
 
 ```sh
-# 1. download and verify the 11.6 GB weights (about 15-30 minutes here)
+# 1. download and verify the 11.6 GB weights (time depends on the network; it was not timed here)
 python3 Wan2.2/download_ti2v5b_gguf.py
 
-# 2. recreate .venv, packages, ComfyUI, ComfyUI-GGUF, and weight links (about 3-5 minutes)
+# 2. recreate .venv, packages, ComfyUI, ComfyUI-GGUF, and weight links (several minutes;
+# Run 5 took about 6.5 minutes from a fresh venv, plus ComfyUI clone time)
 bash Wan2.2/run_gguf_comfyui.sh --setup-only --cpu
 
 # 3. verify
@@ -119,3 +121,13 @@ bash Wan2.2/run_gguf_comfyui.sh --self-test
 ```
 
 The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_installed.txt` (190 packages). `run_attempt_artifacts/venv_freeze_current.txt` is the smaller cleaned baseline used by `cleanup_setup.sh`.
+
+## Known limits and out of scope
+
+- GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
+- CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
+- The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
+- Not built: CPU presets, a `--ui` option, a batch summary table or CSV, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
+- `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
+- Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).
+- More detail and saved evidence: `README.md`, `RUN_ON_GPU.md`, and `RUN_ATTEMPT.md`.

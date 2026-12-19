@@ -1,26 +1,26 @@
 # Command: python3 Wan2.2/download_ti2v5b_gguf.py --check
-# Date: 2026-12-19T00:14:55Z
-[00:14:47] target: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
-[00:14:47] check mode: verify only, no downloads, manifest.json not written
-[00:14:47] checking diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
-[00:14:47] hashing Wan2.2-TI2V-5B-Q4_K_M.gguf ...
-[00:14:49] OK sha256 Wan2.2-TI2V-5B-Q4_K_M.gguf
-[00:14:49] checking text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
-[00:14:49] hashing umt5_xxl_fp8_e4m3fn_scaled.safetensors ...
-[00:14:54] OK sha256 umt5_xxl_fp8_e4m3fn_scaled.safetensors
-[00:14:54] checking vae/wan2.2_vae.safetensors (1.41 GB)
-[00:14:54] hashing wan2.2_vae.safetensors ...
-[00:14:55] OK sha256 wan2.2_vae.safetensors
-[00:14:55] checking tokenizer/spiece.model (0.00 GB)
-[00:14:55] hashing spiece.model ...
-[00:14:55] OK sha256 spiece.model
-[00:14:55] checking tokenizer/tokenizer.json (0.02 GB)
-[00:14:55] hashing tokenizer.json ...
-[00:14:55] OK sha256 tokenizer.json
-[00:14:55] checking tokenizer/tokenizer_config.json (0.00 GB)
-[00:14:55] OK size tokenizer_config.json (6841 bytes, no sha256 published)
-[00:14:55] checking tokenizer/special_tokens_map.json (0.00 GB)
-[00:14:55] OK size special_tokens_map.json (6623 bytes, no sha256 published)
-[00:14:55] ALL DONE: 7 files, 11.60 GB (check only)
-# elapsed: 8.43 s
+# Date: 2026-12-19T05:04:02Z
+[05:04:03] target: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[05:04:03] check mode: verify only, no downloads, manifest.json not written
+[05:04:03] checking diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+[05:04:03] hashing Wan2.2-TI2V-5B-Q4_K_M.gguf ...
+[05:04:05] OK sha256 Wan2.2-TI2V-5B-Q4_K_M.gguf
+[05:04:05] checking text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+[05:04:05] hashing umt5_xxl_fp8_e4m3fn_scaled.safetensors ...
+[05:04:16] OK sha256 umt5_xxl_fp8_e4m3fn_scaled.safetensors
+[05:04:16] checking vae/wan2.2_vae.safetensors (1.41 GB)
+[05:04:16] hashing wan2.2_vae.safetensors ...
+[05:04:26] OK sha256 wan2.2_vae.safetensors
+[05:04:26] checking tokenizer/spiece.model (0.00 GB)
+[05:04:26] hashing spiece.model ...
+[05:04:26] OK sha256 spiece.model
+[05:04:26] checking tokenizer/tokenizer.json (0.02 GB)
+[05:04:26] hashing tokenizer.json ...
+[05:04:26] OK sha256 tokenizer.json
+[05:04:26] checking tokenizer/tokenizer_config.json (0.00 GB)
+[05:04:26] OK size tokenizer_config.json (6841 bytes, no sha256 published)
+[05:04:26] checking tokenizer/special_tokens_map.json (0.00 GB)
+[05:04:26] OK size special_tokens_map.json (6623 bytes, no sha256 published)
+[05:04:26] ALL DONE: 7 files, 11.60 GB (check only)
+# elapsed: 24.00 s
 # exit: 0

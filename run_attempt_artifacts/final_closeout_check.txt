@@ -1,0 +1,166 @@
+# Final closeout checks (2026-12-19, from workspace root /workspace/chats/406f182b391d0911ba0eb80b)
+# generated: 2026-12-19T05:04:26Z
+
+== python3 Wan2.2/download_ti2v5b_gguf.py --check ==
+[05:04:46] checking tokenizer/special_tokens_map.json (0.00 GB)
+[05:04:46] OK size special_tokens_map.json (6623 bytes, no sha256 published)
+[05:04:46] ALL DONE: 7 files, 11.60 GB (check only)
+exit=0
+
+== bash Wan2.2/run_gguf_comfyui.sh --check ==
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+exit=0
+
+== bash Wan2.2/run_gguf_comfyui.sh --self-test ==
+[wan-run] Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] OK   setup: setup marker present and ComfyUI + ComfyUI-GGUF installed
+OK   link: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf -> weights
+OK   link: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors -> weights
+OK   link: vae/wan2.2_vae.safetensors -> weights
+OK   workflow: node 1 UnetLoaderGGUF
+OK   workflow: node 2 CLIPLoader
+OK   workflow: node 3 VAELoader
+OK   workflow: node 4 CLIPTextEncode
+OK   workflow: node 5 CLIPTextEncode
+OK   workflow: node 6 Wan22ImageToVideoLatent
+OK   workflow: node 7 ModelSamplingSD3
+OK   workflow: node 8 KSampler
+OK   workflow: node 9 VAEDecode
+OK   workflow: node 10 SaveImage
+OK   workflow: UnetLoaderGGUF finds models/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf
+OK   workflow: CLIPLoader finds models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
+OK   workflow: VAELoader finds models/vae/wan2.2_vae.safetensors
+OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+exit=0
+
+== bash Wan2.2/test_run_options.sh ==
+[test-all] Wan 2.2 run option checks (no server, no generation)
+[test-all] OK   check (exit 0, output has: CHECK PASSED)
+[test-all] OK   self-test (exit 0, output has: CHECK PASSED)
+[test-all] OK   self-test output has: OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
+[test-all] OK   --emit-workflow plain (10 nodes, no LoadImage)
+[test-all] OK   --emit-workflow --image (11 nodes, LoadImage -> start_image, size from image)
+[test-all] OK   --emit-workflow --prompt-file/--seeds/--negative (first prompt, first seed, negative)
+[test-all] OK   self-test-batch (exit 0, output has: CHECK PASSED)
+[test-all] OK   self-test-batch output has: OK   prompt-file:
+[test-all] OK   self-test-batch output has: 2 prompt(s)
+[test-all] OK   self-test-batch output has: OK   seeds: 2 seed(s): 42 7
+[test-all] OK   self-test-batch output has: seed 42
+[test-all] OK   dry-run (exit 0, output has: Dry run complete. Nothing was changed.)
+[test-all] OK   dry-run output has: Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)
+[test-all] OK   dry-run output has: Job 4: prompt 2, seed 7 -> prefix wan_run/run_
+[test-all] OK   dry-run output has: MP4 wan2.2_ti2v_5b_run_
+[test-all] OK   dry-run output has: Negative prompt: blurry
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+[test-all] OK   self-test-missing-prompt-file (exit 1, output has: FAIL prompt-file)
+[test-all] OK   setup-only (exit 0, output has: Setup only:)
+[test-all] OK   cleanup-dry-run (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   cleanup-dry-run-port (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   server: no ComfyUI server is running after the checks
+[test-all] 22 passed, 0 failed
+[test-all] TEST PASSED
+exit=0
+
+== bash Wan2.2/run_gguf_comfyui.sh --dry-run (batch of 2 prompts x 2 seeds) ==
+[wan-run] Prompt file: /tmp/closeout_prompts.txt (2 prompt(s))
+[wan-run] Seeds: 42 7 (2)
+[wan-run] Dry run: no setup, no server, no generation, no file changes.
+[wan-run] Settings: 256x160, 5 frames, 1 steps, cfg 5.0, shift 5.0, port 8188
+[wan-run] Negative prompt: blurry, low quality
+[wan-run] Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)
+[wan-run] Job 1: prompt 1, seed 42 -> prefix wan_run/run_20261219_050623_p1_n1_seed42, MP4 wan2.2_ti2v_5b_run_20261219_050623_p1_n1_seed42.mp4
+[wan-run]   Prompt: A red ball bounces on a wooden table.
+[wan-run] Job 2: prompt 1, seed 7 -> prefix wan_run/run_20261219_050623_p1_n2_seed7, MP4 wan2.2_ti2v_5b_run_20261219_050623_p1_n2_seed7.mp4
+[wan-run]   Prompt: A red ball bounces on a wooden table.
+[wan-run] Job 3: prompt 2, seed 42 -> prefix wan_run/run_20261219_050623_p2_n1_seed42, MP4 wan2.2_ti2v_5b_run_20261219_050623_p2_n1_seed42.mp4
+[wan-run]   Prompt: A blue boat floats on a calm lake.
+[wan-run] Job 4: prompt 2, seed 7 -> prefix wan_run/run_20261219_050623_p2_n2_seed7, MP4 wan2.2_ti2v_5b_run_20261219_050623_p2_n2_seed7.mp4
+[wan-run]   Prompt: A blue boat floats on a calm lake.
+[wan-run] Dry run complete. Nothing was changed.
+exit=0
+
+== bash Wan2.2/run_gguf_comfyui.sh --check --gpu (expected to fail here: no CUDA) ==
+FAIL mode: --gpu requested but CUDA is not available (install a CUDA build of torch or use --cpu)
+[wan-run] CHECK FAILED
+exit=1
+
+== bash Wan2.2/cleanup_setup.sh --dry-run ==
+[cleanup]   trampoline
+[cleanup]   truststore
+[cleanup] package to reinstall: opencv-python==4.11.0.86
+[cleanup] Dry run: nothing changed.
+exit=0
+
+== Wan2.2/.venv/bin/python -m pip check ==
+No broken requirements found.
+exit=0
+
+== processes and server ==
+no ComfyUI server process
+no server on 8188
+/dev/vdc         32G   25G  7.4G  77% /workspace
+
+== Fresh real CPU run before the checks (console log) ==
+# command: bash run_gguf_comfyui.sh --cpu --prompt "A red ball bounces on a wooden table." --width 256 --height 160 --length 5 --steps 1
+# job log: run_attempt_artifacts/run_logs/run_20261219_045946.log (1571 bytes, Prompt executed in 150.40 seconds, exit 0)
+# result: exit 0, 5 frames, MP4 wan2.2_ti2v_5b_run_20261219_045946.mp4 (5080 bytes, decord: 5 frames 160x256x3); test MP4, 5 frames, and the job log were removed after the check
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Environment already set up (use --force-setup to redo).
+[wan-run] Mode: cpu
+[wan-run] Starting ComfyUI on port 8188 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 256x160, 5 frames, 1 steps, cfg 5.0, shift 5.0, seed 42
+SUBMITTED: 1409b9f8-e110-4896-8dd9-a140a74e60de
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Job log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/run_logs/run_20261219_045946.log
+[wan-run] Done. 5 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261219_045946_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_045946.mp4

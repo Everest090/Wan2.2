@@ -28,7 +28,7 @@ We are excited to introduce **Wan2.2**, a major upgrade to our foundational vide
 
 ## CPU and GGUF setup in this fork
 
-This fork adds a GGUF (quantized) path for Wan2.2-TI2V-5B that runs through ComfyUI. The CPU path was tested in Freebuff; the NVIDIA GPU steps are untested.
+This fork adds a GGUF (quantized) path for Wan2.2-TI2V-5B that runs through ComfyUI. The CPU path was tested in Freebuff; the NVIDIA GPU steps are untested. State at closeout on 2026-12-19: the 7 weight files (11.60 GB) verify, `--check`, `--self-test`, `test_run_options.sh` (22 of 22), and `--dry-run` pass, and a fresh real CPU run exited 0 with 5 frames and an MP4 (see `RUN_ATTEMPT.md`).
 
 - [RUN_ATTEMPT.md](RUN_ATTEMPT.md) — report of the CPU run in Freebuff: what worked, timings, and limits.
 - [RUN_ON_GPU.md](RUN_ON_GPU.md) — GGUF setup steps for a GPU machine, plus the one-command options.
@@ -38,6 +38,15 @@ This fork adds a GGUF (quantized) path for Wan2.2-TI2V-5B that runs through Comf
 - [cleanup_setup.sh](cleanup_setup.sh) — removes `ComfyUI/`, the setup marker, the server log, and the packages that setup added to the venv, reinstalls `opencv-python==4.11.0.86`, and checks the venv against the saved cleaned baseline. Weights, `.venv`, and generated MP4 files are kept. Use `--dry-run` to preview and `--yes` to skip the question. Use `--port N` if the server ran on a port other than 8188.
 - [test_run_options.sh](test_run_options.sh) — one command that checks the script options end to end: `--check`, `--self-test`, `--emit-workflow` plain, with `--image`, and with `--prompt-file`/`--seeds`/`--negative`, `--self-test` with a prompt file/seeds/negative, `--dry-run`, bad-input failures, `--setup-only`, and `cleanup_setup.sh --dry-run` (default port and `--port`). It starts no server and runs no generation. From the fork root, run `bash test_run_options.sh` (in the Freebuff workspace: `bash Wan2.2/test_run_options.sh`). It needs the installed setup to pass; run `--setup-only` first on a fresh machine.
 - [EXAMPLES.md](EXAMPLES.md) — short copy-paste examples for common tasks, including rebuild steps after a workspace reset.
+
+### Known limits and out of scope
+
+- **GPU mode is untested.** This workspace has no NVIDIA GPU (`nvidia-smi` is absent, `torch.cuda.is_available()` is False). Only the CPU path of the script was run. On this machine `--check --gpu` fails with `FAIL mode: --gpu requested but CUDA is not available`, as designed. The GPU branch of `run_gguf_comfyui.sh` and the manual GPU steps in `RUN_ON_GPU.md` were read, not run. No GPU run was made for `--image`, `--prompt-file`, `--seeds`, `--negative`, `--dry-run`, or `--keep-server`.
+- **CPU runs are small.** Real CPU generations used 256×160, 5 frames, and 1–3 steps (plus one 9-frame and a few larger benchmark rows up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU: they need far more time and memory than this 4 vCPU, 15 GiB RAM machine has.
+- **The size taken from an image is checked, not run.** `--image` without `--width`/`--height` is verified by `--self-test` and `--emit-workflow` (`examples/i2v_input.JPG`, 832×1104, gives 832×1120). No real generation used that derived size; the real image run used `--width 256 --height 160`.
+- **Not built (out of scope for this fork):** CPU presets (for example `draft`/`standard`), a `--ui` option to open the ComfyUI web UI, a batch summary table or CSV, a hash-pinned package lock file (only the package lists in `run_attempt_artifacts/venv_freeze_*.txt` are saved), other GGUF quant files or the official 34.2 GB non-GGUF weights (they do not fit the 32 GB disk here), and multi-line prompts (the prompt file is one prompt per line).
+- **The check and test scripts need the installed setup.** `--self-test` and `test_run_options.sh` pass only after `--setup-only` (or a run) has installed ComfyUI and the packages; in a cleaned state they report the missing parts as FAIL.
+- **Weights, ComfyUI, and `.venv` are local only.** `Wan2.2/Wan2.2-TI2V-5B-GGUF/` (11.6 GB), `ComfyUI/`, and `Wan2.2/.venv/` are not in git and do not survive a workspace restore (checkpoint limit 4 GiB). `EXAMPLES.md` has the rebuild steps.
 
 ## Video Demos
 
