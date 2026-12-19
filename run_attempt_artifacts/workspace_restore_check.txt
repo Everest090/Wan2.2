@@ -1,0 +1,162 @@
+Workspace restore simulation - 2026-12-19 (UTC)
+Machine: 4 vCPU, 15,988 MB RAM, no NVIDIA GPU (nvidia-smi absent, no /dev/nvidia*).
+Simulated a Freebuff restore: removed ComfyUI/, Wan2.2/.venv/, and Wan2.2/Wan2.2-TI2V-5B-GGUF/.
+df -h /workspace after removal: 32G size, 32G avail.
+Commands followed EXAMPLES.md (download, --setup-only --cpu, --check, --self-test).
+
+=== Step 1: python3 Wan2.2/download_ti2v5b_gguf.py ===
+START_DOWNLOAD 2026-12-19T11:07:05Z
+[11:07:05] target: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[11:07:05] downloading diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB) from QuantStack/Wan2.2-TI2V-5B-GGUF
+[11:07:07] Wan2.2-TI2V-5B-Q4_K_M.gguf: 0.81/3.43 GB
+[11:07:09] Wan2.2-TI2V-5B-Q4_K_M.gguf: 1.80/3.43 GB
+[11:07:11] Wan2.2-TI2V-5B-Q4_K_M.gguf: 2.55/3.43 GB
+[11:07:13] Wan2.2-TI2V-5B-Q4_K_M.gguf: 3.01/3.43 GB
+[11:07:14] hashing Wan2.2-TI2V-5B-Q4_K_M.gguf ...
+[11:07:17] OK sha256 Wan2.2-TI2V-5B-Q4_K_M.gguf
+[11:07:17] downloading text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+[11:07:19] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 1.12/6.74 GB
+[11:07:21] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 2.21/6.74 GB
+[11:07:23] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 3.35/6.74 GB
+[11:07:25] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 4.38/6.74 GB
+[11:07:27] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 5.41/6.74 GB
+[11:07:29] umt5_xxl_fp8_e4m3fn_scaled.safetensors: 6.40/6.74 GB
+[11:07:30] hashing umt5_xxl_fp8_e4m3fn_scaled.safetensors ...
+[11:07:36] OK sha256 umt5_xxl_fp8_e4m3fn_scaled.safetensors
+[11:07:36] downloading vae/wan2.2_vae.safetensors (1.41 GB) from Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+[11:07:39] wan2.2_vae.safetensors: 1.04/1.41 GB
+[11:07:39] hashing wan2.2_vae.safetensors ...
+[11:07:40] OK sha256 wan2.2_vae.safetensors
+[11:07:40] downloading tokenizer/spiece.model (0.00 GB) from google/umt5-xxl
+[11:07:41] hashing spiece.model ...
+[11:07:41] OK sha256 spiece.model
+[11:07:41] downloading tokenizer/tokenizer.json (0.02 GB) from google/umt5-xxl
+[11:07:41] hashing tokenizer.json ...
+[11:07:41] OK sha256 tokenizer.json
+[11:07:41] downloading tokenizer/tokenizer_config.json (0.00 GB) from google/umt5-xxl
+[11:07:41] OK size tokenizer_config.json (6841 bytes, no sha256 published)
+[11:07:41] downloading tokenizer/special_tokens_map.json (0.00 GB) from google/umt5-xxl
+[11:07:41] OK size special_tokens_map.json (6623 bytes, no sha256 published)
+[11:07:41] ALL DONE: 7 files, 11.60 GB
+END_DOWNLOAD 2026-12-19T11:07:41Z RC=0 ELAPSED=36s
+
+=== Step 2: bash Wan2.2/run_gguf_comfyui.sh --setup-only --cpu ===
+START_SETUP 2026-12-19T11:07:55Z
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Creating virtual environment at /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/.venv ...
+[wan-run] Installing Python packages and ComfyUI (first run only) ...
+Cloning into '/workspace/chats/406f182b391d0911ba0eb80b/ComfyUI'...
+Cloning into '/workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/custom_nodes/ComfyUI-GGUF'...
+[wan-run] Setup done.
+[wan-run] Setup only: weights, venv, packages, ComfyUI, and weight links are ready.
+[wan-run] No server started and no generation run. Use --check to verify, or run without --setup-only to generate.
+END_SETUP 2026-12-19T11:09:43Z RC=0 ELAPSED=108s
+
+=== Step 3a: bash Wan2.2/run_gguf_comfyui.sh --check (RC=0, 18.0 s) ===
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+
+=== Step 3b: bash Wan2.2/run_gguf_comfyui.sh --self-test (RC=0, 19.8 s) ===
+[wan-run] Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] OK   setup: setup marker present and ComfyUI + ComfyUI-GGUF installed
+OK   link: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf -> weights
+OK   link: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors -> weights
+OK   link: vae/wan2.2_vae.safetensors -> weights
+OK   workflow: node 1 UnetLoaderGGUF
+OK   workflow: node 2 CLIPLoader
+OK   workflow: node 3 VAELoader
+OK   workflow: node 4 CLIPTextEncode
+OK   workflow: node 5 CLIPTextEncode
+OK   workflow: node 6 Wan22ImageToVideoLatent
+OK   workflow: node 7 ModelSamplingSD3
+OK   workflow: node 8 KSampler
+OK   workflow: node 9 VAEDecode
+OK   workflow: node 10 SaveImage
+OK   workflow: UnetLoaderGGUF finds models/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf
+OK   workflow: CLIPLoader finds models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
+OK   workflow: VAELoader finds models/vae/wan2.2_vae.safetensors
+OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+
+=== GPU availability check: bash Wan2.2/run_gguf_comfyui.sh --check --gpu (RC=1, 14.3 s) ===
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+FAIL mode: --gpu requested but CUDA is not available (install a CUDA build of torch or use --cpu)
+[wan-run] CHECK FAILED
+
+=== pip check ===
+No broken requirements found. (exit 0)
+
+=== Process check ===
+No ComfyUI main.py --listen process was left running.
+
+Summary: download 36 s; setup 108 s; --check 18.0 s; --self-test 19.8 s; --check --gpu failed as designed (no GPU).
+After restore: Wan2.2/.venv is 8.1G, ComfyUI/ is 67M, Wan2.2/Wan2.2-TI2V-5B-GGUF/ is 11G.

@@ -5,10 +5,10 @@ Short copy-paste commands for the GGUF + ComfyUI path in this fork. Run them fro
 ## Check the install
 
 ```sh
-# verify weights, packages, ComfyUI, pip check, and CPU/GPU mode (seconds)
+# verify weights, packages, ComfyUI, pip check, and CPU/GPU mode (about 18 s here, mostly weight hashing)
 bash Wan2.2/run_gguf_comfyui.sh --check
 
-# also check the setup marker, weight links, and the workflow (seconds)
+# also check the setup marker, weight links, and the workflow (about 20 s here, mostly weight hashing)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
 # check every script option in one command (22 checks; no server, no generation; needs the installed setup)
@@ -108,17 +108,19 @@ Cleanup keeps the weights, `.venv`, and MP4 files.
 Freebuff checkpoints hold at most 4 GiB, so `Wan2.2/.venv/`, `ComfyUI/`, and `Wan2.2/Wan2.2-TI2V-5B-GGUF/` are not kept. The scripts, docs, logs, and MP4 files are kept. To rebuild:
 
 ```sh
-# 1. download and verify the 11.6 GB weights (time depends on the network; it was not timed here)
+# 1. download and verify the 11.6 GB weights (36 s on 2026-12-19; network dependent)
 python3 Wan2.2/download_ti2v5b_gguf.py
 
-# 2. recreate .venv, packages, ComfyUI, ComfyUI-GGUF, and weight links (several minutes;
-# Run 5 took about 6.5 minutes from a fresh venv, plus ComfyUI clone time)
+# 2. recreate .venv, packages, ComfyUI, ComfyUI-GGUF, and weight links
+# (108 s on 2026-12-19; Run 5 took about 6.5 minutes on 2026-12-18)
 bash Wan2.2/run_gguf_comfyui.sh --setup-only --cpu
 
-# 3. verify
+# 3. verify (18.0 s and 19.8 s on 2026-12-19, mostly weight hashing)
 bash Wan2.2/run_gguf_comfyui.sh --check
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 ```
+
+Restore simulation on 2026-12-19: I removed those three folders, then ran the commands above. The download took 36 s, setup took 108 s, `--check` took 18.0 s, and `--self-test` took 19.8 s. The network speed changes the first two times. Saved output: `run_attempt_artifacts/workspace_restore_check.txt`.
 
 The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_installed.txt` (190 packages). `run_attempt_artifacts/venv_freeze_current.txt` is the smaller cleaned baseline used by `cleanup_setup.sh`.
 
