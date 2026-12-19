@@ -164,7 +164,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
-- `--preset draft` was used for a real 2-job CPU batch on 2026-12-19 (exit 0, 2 MP4s, batch summary table). `--preset standard` is verified with `--dry-run`, `--emit-workflow`, and `--self-test` only; no generation was run with it.
+- Both CPU presets ran for real on 2026-12-19: `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). Both also pass `--dry-run`, `--emit-workflow`, and `--self-test`.
 - Not built: a `--ui` option, a batch CSV export, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).

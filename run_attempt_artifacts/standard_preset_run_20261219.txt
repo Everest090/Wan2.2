@@ -1,0 +1,36 @@
+Standard preset real run (2026-12-19)
+
+=== 1. Weight check ===
+[22:47:29] checking tokenizer/special_tokens_map.json (0.00 GB)
+[22:47:29] OK size special_tokens_map.json (6623 bytes, no sha256 published)
+[22:47:29] ALL DONE: 7 files, 11.60 GB (check only)
+
+=== 2. --check before the run ===
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+
+=== 3. Real single CPU run with --preset standard ===
+Command: bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8191 --preset standard
+[wan-run] Preset: standard (512x320, 5 frames, 1 step(s), cfg 1.0)
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Environment already set up (use --force-setup to redo).
+[wan-run] Mode: cpu
+[wan-run] Starting ComfyUI on port 8191 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 512x320, 5 frames, 1 steps, cfg 1.0, shift 5.0, seed 42
+SUBMITTED: 31654d1e-3ce4-46b7-8ded-1bc465fa021b
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Job log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/run_logs/run_20261219_224755.log
+[wan-run] Done. 5 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261219_224755_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224755.mp4
+[wan-run] Batch summary:
+  Job  Prompt                                            Seed    Frames  MP4                                                           Time
+  1    Two anthropomorphic cats in comfy boxing gear...  42      5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224755.mp4  131s
+STD_RC=0
+
+=== 4. After the run ===
+-rw-r--r-- 1 fb406f182b391d0911ba0eb80b freebuff 73002 Dec 19 22:50 Wan2.2/wan2.2_ti2v_5b_run_20261219_224755.mp4
+(no ComfyUI server process listed above = none running)
+port 8188 http=000
+port 8191 http=000

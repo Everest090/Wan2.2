@@ -202,6 +202,6 @@ If 24 GB VRAM is not enough at 1280×704, lower the load in the script: `WIDTH, 
 - The GPU path was never run (no NVIDIA GPU in this workspace). The CUDA check, the server start without `--cpu`, and all options on GPU are untested.
 - No GPU run was made for `--image`, `--prompt-file`, `--seeds`, `--negative`, `--dry-run`, or `--keep-server`.
 - The 24 GB VRAM target and the 704×480 / 1280×704 settings are recommendations from the official model card, not measured here.
-- `--preset draft` was used for a real 2-job CPU batch on 2026-12-19. `--preset standard` was checked with `--dry-run`, `--emit-workflow`, and `--self-test` only; no generation was run with it.
+- Both CPU presets ran for real on 2026-12-19: `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). Both were also checked with `--dry-run`, `--emit-workflow`, and `--self-test`.
 - Not built: a `--ui` option, a batch CSV export, a hash-pinned lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts.
 - See the "Known limits and out of scope" section in `README.md` and the evidence in `RUN_ATTEMPT.md`.
