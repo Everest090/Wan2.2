@@ -43,8 +43,21 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def download(repo, repo_path, dst, size, sha):
+def download(repo, repo_path, dst, size, sha, check=False):
     url = f"https://huggingface.co/{repo}/resolve/main/{repo_path}"
+    if check:
+        got = os.path.getsize(dst) if os.path.exists(dst) else 0
+        if got != size:
+            raise RuntimeError(f"size mismatch for {dst}: got {got}, expected {size} (run without --check to download)")
+        if sha:
+            log(f"hashing {os.path.basename(dst)} ...")
+            got_sha = sha256_file(dst)
+            if got_sha != sha:
+                raise RuntimeError(f"sha256 mismatch for {dst}: got {got_sha}, expected {sha}")
+            log(f"OK sha256 {os.path.basename(dst)}")
+        else:
+            log(f"OK size {os.path.basename(dst)} ({got} bytes, no sha256 published)")
+        return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     for attempt in range(5):
         have = os.path.getsize(dst) if os.path.exists(dst) else 0
@@ -89,19 +102,41 @@ def download(repo, repo_path, dst, size, sha):
 
 
 def main():
+    args = sys.argv[1:]
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__)
+        print("Usage: python3 download_ti2v5b_gguf.py [--check]")
+        print("  --check  verify the files on disk only: no downloads, no manifest.json write")
+        return 0
+    unknown = [a for a in args if a != "--check"]
+    if unknown:
+        log(f"unknown option: {unknown[0]} (try --help)")
+        return 2
+    check = "--check" in args
     log(f"target: {ROOT}")
+    if check:
+        log("check mode: verify only, no downloads, manifest.json not written")
     manifest = []
     for repo, repo_path, rel, size, sha in FILES:
         dst = os.path.join(ROOT, rel)
-        log(f"downloading {rel} ({size/1e9:.2f} GB) from {repo}")
-        download(repo, repo_path, dst, size, sha)
+        if not check:
+            log(f"downloading {rel} ({size/1e9:.2f} GB) from {repo}")
+        else:
+            log(f"checking {rel} ({size/1e9:.2f} GB)")
+        try:
+            download(repo, repo_path, dst, size, sha, check=check)
+        except RuntimeError as e:
+            log(f"CHECK FAILED: {e}" if check else f"FAILED: {e}")
+            return 1
         manifest.append({"repo": repo, "repo_path": repo_path, "local_path": rel,
                          "size_bytes": size, "sha256": sha or None})
-    with open(os.path.join(ROOT, "manifest.json"), "w") as f:
-        json.dump({"model": "Wan2.2-TI2V-5B", "format": "GGUF-Q4_K_M + FP8 text encoder + FP8 VAE",
-                   "files": manifest}, f, indent=2)
+    if not check:
+        with open(os.path.join(ROOT, "manifest.json"), "w") as f:
+            json.dump({"model": "Wan2.2-TI2V-5B", "format": "GGUF-Q4_K_M + FP8 text encoder + FP8 VAE",
+                       "files": manifest}, f, indent=2)
     total = sum(os.path.getsize(os.path.join(ROOT, x[2])) for x in FILES)
-    log(f"ALL DONE: {len(FILES)} files, {total/1e9:.2f} GB")
+    log(f"ALL DONE: {len(FILES)} files, {total/1e9:.2f} GB" + (" (check only)" if check else ""))
+    return 0
 
 
 if __name__ == "__main__":

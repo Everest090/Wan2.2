@@ -5,7 +5,7 @@ Only the CPU mode was tested here. This machine has no GPU, so no GPU run was ma
 
 ## One-command option
 
-`run_gguf_comfyui.sh` does steps 1–6 below for you (downloads weights if missing, sets up the venv and ComfyUI, links the weights, starts the server, submits the job, stops the server) on CPU or GPU:
+`run_gguf_comfyui.sh` does steps 1–6 below for you (downloads weights if missing, sets up the venv and ComfyUI, links the weights, starts the server, submits the job, stops the server) on CPU or GPU. The examples below use the path `Wan2.2/run_gguf_comfyui.sh`: run them from the folder that contains the cloned `Wan2.2/` folder. From inside the fork root, use `bash run_gguf_comfyui.sh` instead.
 
 ```sh
 # GPU (auto-detects CUDA; use --gpu to force it)
@@ -59,7 +59,8 @@ How each total adds up:
 ## 1. Get the repo and the weights
 
 ```sh
-git clone https://github.com/Wan-Video/Wan2.2.git
+# clone this fork (it has download_ti2v5b_gguf.py and run_gguf_comfyui.sh)
+git clone https://github.com/Everest090/Wan2.2.git
 cd Wan2.2
 # copy the Wan2.2-TI2V-5B-GGUF folder from this chat into ./Wan2.2-TI2V-5B-GGUF
 # OR download it again (needs only Python 3):

@@ -5,7 +5,7 @@
 **Runs on this machine — but only on CPU through ComfyUI + ComfyUI-GGUF, at a tiny size and slow speed.**
 
 - The repo's own `generate.py` does **not** run here: it calls CUDA at import time and fails with `RuntimeError: Found no NVIDIA driver on your system`.
-- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames and an MP4 video. Five CPU runs succeeded in total: runs 1–3 are recorded below, two tests of the one-command script (256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run), and Run 5, a full run from a fresh venv that exited 0 and wrote a playable H.264 MP4 with the `imageio-ffmpeg` fallback.
+- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames and an MP4 video. Six CPU generations succeeded in total: runs 1–3 are recorded below, two tests of the one-command script (Run 4, run twice: 256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run), and Run 5, a full run from a fresh venv that exited 0 and wrote a playable H.264 MP4 with the `imageio-ffmpeg` fallback.
 
 **Final verdict: YES, Wan 2.2 runs in Freebuff on this machine, on CPU with the GGUF + ComfyUI path, at small sizes (see Run 5 and "Final verdict" at the end).**
 
@@ -36,7 +36,7 @@ Location: `Wan2.2/Wan2.2-TI2V-5B-GGUF/` (11.60 GB total)
 | `tokenizer/tokenizer_config.json` | 6,841 | size + valid JSON OK (no hash published) |
 | `tokenizer/special_tokens_map.json` | 6,623 | size + valid JSON OK (no hash published) |
 
-Re-verified on 2026-12-18 by running `python3 Wan2.2/download_ti2v5b_gguf.py` against the files already on disk: exit 0, all 7 files present with the listed sizes, and all 5 published SHA-256 hashes matched. No weight file was modified (only `manifest.json` was rewritten with identical content). `manifest.json` lists all 7 files. Saved check output: `run_attempt_artifacts/weights_check.txt` (8.8 s on the last run).
+Re-verified on 2026-12-18 by running `python3 Wan2.2/download_ti2v5b_gguf.py` against the files already on disk: exit 0, all 7 files present with the listed sizes, and all 5 published SHA-256 hashes matched. No weight file was modified (only `manifest.json` was rewritten with identical content). `manifest.json` lists all 7 files. The downloader also has a `--check` flag that verifies the files only: it downloads nothing, writes no `manifest.json`, and exits 1 on a missing file or hash mismatch. Saved check output: `run_attempt_artifacts/weights_check.txt` (`--check` on the last run).
 
 Structure check (same day, saved in `run_attempt_artifacts/weights_structure.txt`):
 - The GGUF file starts with the magic bytes `GGUF`, version 3, 825 tensors, 3 metadata entries: `general.architecture = wan`, `general.quantization_version = 2`, `general.file_type = 15`. `patch_embedding.weight` has shape `(2, 2, 1, 48, 3072)`.
@@ -53,7 +53,7 @@ python generate.py --task ti2v-5B --size 704*1280 \
   --convert_model_dtype --t5_cpu --prompt "cats boxing"
 ```
 
-Observed output (saved in `Wan2.2/run_attempt_repo.log`):
+Observed output (saved in `Wan2.2/run_attempt_repo.log`, local only — not in git, see "Artifacts kept"):
 
 ```
 File "wan/modules/t5.py", line 478, in T5EncoderModel
@@ -100,7 +100,7 @@ Latent: `Wan22ImageToVideoLatent` 256×160, length 5, batch 1.
 - Diffusion model: `gguf qtypes: F16 (524), Q4_K (210), Q6_K (90), F32 (1)`, `loaded completely; 3358.02 MB loaded, full load: True`
 - Sampling: `100%|██████████| 2/2 [00:48<00:00, 24.41s/it]` (about 24.4 s per denoise step)
 - VAE: `Requested to load WanVAE`, `loaded completely; 2688.17 MB loaded, full load: True`
-- Memory: ComfyUI process RSS peaked at 10.65 GB; `free` showed ~8.4 GiB still available during the run (live `ps` and `free` samples taken during the run; they are not in the saved `comfy.log` and `comfy_run.log`)
+- Memory: ComfyUI process RSS peaked at 10.65 GB (live `ps` sample during the run; it is not in the saved `comfy.log` and `comfy_run.log`, which are local only). A separate `free` sample showed ~8.4 GiB available, but it was taken at a different moment than the RSS peak, so the two numbers do not describe one snapshot and should not be added.
 - Output: `ComfyUI/output/wan_attempt/tiny_00001_.png` … `tiny_00005_.png`, each 256×160 RGB
 
 ### Run 2 (after re-pinning to numpy 1.26.4 / transformers 4.51.3)
@@ -117,7 +117,7 @@ Same ComfyUI CPU setup and same workflow as run 2, only the size changed (script
 - Status: `success`, `completed: True`
 - ComfyUI log: `Prompt executed in 173.96 seconds`
 - Sampling: `100%|██████████| 4/4 [01:23<00:00, 20.92s/it]` (about 20.9 s per step, 83.7 s for 4 steps)
-- Memory: ComfyUI process RSS peaked at 11.31 GB; `free` showed 8.2–9.4 GiB still available during the run (live `ps` and `free` samples from that run session, not in `comfy3.log`)
+- Memory: ComfyUI process RSS peaked at 11.31 GB (live `ps` sample from that run session, not in `comfy3.log`, which is local only). A separate `free` sample showed 8.2–9.4 GiB available, but it was taken at a different moment than the RSS peak, so the two numbers do not describe one snapshot and should not be added.
 - Output: `ComfyUI/output/wan_attempt/medium_00001_.png` … `medium_00009_.png`, each 320×192 RGB
 - Sample frame: `Wan2.2/run_attempt_artifacts/sample_frame_medium_320x192.png`
 
@@ -259,7 +259,8 @@ So a real 720p video is not practical on this CPU-only 15 GiB machine, though th
 ComfyUI is not installed now (removed in the final cleanup). `Wan2.2/.venv` is present and matches the pre-Run-5 cleaned package set (see "Cleanup after the attempt"). The one-command script sets them up if they are missing, runs the tiny workflow, prints the frame folder, makes an MP4, and stops the server:
 
 ```sh
-# from the workspace root; setup takes about 6.5 minutes from a fresh venv (Run 5)
+# from the workspace root (from the fork root, use `bash run_gguf_comfyui.sh ...`);
+# setup takes about 6.5 minutes from a fresh venv (Run 5)
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2 \
   --prompt "A red ball bouncing on a table"
 # output frames: ComfyUI/output/wan_run/run_<timestamp>_*.png
@@ -286,7 +287,7 @@ Things not reinstalled, and why:
 
 `decord 0.6.0` is installed from the official PyPI wheel `decord-0.6.0-py3-none-manylinux2010_x86_64.whl` (sha256 `51997f20be8958e23b7c4061ba45d0efcd86bffd5fe81c695d0befee0d442976`), with no changes to its files. That wheel is built for Python 3 (it loads `libdecord.so` through `ctypes`), but its own `WHEEL` file inside says `Tag: cp36-cp36m-manylinux2010_x86_64`. The metadata is wrong upstream. Because of that tag, `pip check` prints `decord 0.6.0 is not supported on this platform` and exits 1. I tested a plain reinstall of the official wheel (`pip install --force-reinstall --no-deps --no-cache-dir decord==0.6.0` from PyPI) and it has the same tag, so `pip check` can only pass if its `WHEEL` file is edited by hand. I did not keep that edit. The wheel also has a wrong `RECORD` line for `top_level.txt`: the file is `decord\n` (7 bytes, sha256 `2gcXRGxvur2Z1iLmIE4fxL6cmywVZYD__8rzDGIEZDM`), but `RECORD` says 17 bytes and a different hash. `pip check` does not report that entry. All other installed files match their `RECORD` hashes. The `pip check` error string mentions no missing or conflicting package; all other packages resolve. `import decord` works, and `decord.VideoReader` reads the Run 5 MP4 (5 frames, 160×256×3). Re-checked on 2026-12-18: `.venv/.../decord-0.6.0.dist-info/WHEEL`, `RECORD`, and `top_level.txt` show the same tag and `RECORD` line, and `pip check` prints only the `decord` line and exits 1 (`run_attempt_artifacts/env_check.txt`).
 
-The weights (7 files, 11.60 GB), the Run 5 MP4, and the Run 5 log were kept. Checked on 2026-12-18: no `ComfyUI/` folder, no `comfyui_server.log`, no setup marker, no package from the removed 37 is installed (`gguf`, `sentencepiece`, and `cv2` fail to import; `import imageio_ffmpeg` works), no installed package has hand-edited metadata, and the installed package list matches the pre-Run-5 cleaned set (`run_attempt_artifacts/venv_freeze_current.txt`, 154 packages, identical to the saved `/tmp/bench_before_freeze.txt`; `opencv-python 4.11.0.86` is installed in place of `opencv-python-headless`). The only `pip check` report is the `decord` wheel tag above. Output: `run_attempt_artifacts/env_check.txt`. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`), which recreates ComfyUI and the extra packages.
+The weights (7 files, 11.60 GB), the Run 5 MP4, and the Run 5 log were kept. Checked on 2026-12-18: no `ComfyUI/` folder, no `comfyui_server.log`, no setup marker, no package from the removed 37 is installed (`gguf`, `sentencepiece`, and `cv2` fail to import; `import imageio_ffmpeg` works), no installed package has hand-edited metadata, and the installed package list matches the pre-Run-5 cleaned set (`run_attempt_artifacts/venv_freeze_current.txt`, 154 packages, identical to the saved `/tmp/bench_before_freeze.txt`; `opencv-python 4.11.0.86` is installed in place of `opencv-python-headless`). The only `pip check` report is the `decord` wheel tag above. Output: `run_attempt_artifacts/env_check.txt`. To repeat a run, use `bash Wan2.2/run_gguf_comfyui.sh --cpu ...` (or `--gpu`) from the workspace root, or `bash run_gguf_comfyui.sh --cpu ...` from the fork root; it recreates ComfyUI and the extra packages.
 
 ## Note: Freebuff checkpoints and the weights
 
@@ -296,32 +297,38 @@ To restore them after a restore or on a fresh copy, run the download script (nee
 
 ```sh
 python3 Wan2.2/download_ti2v5b_gguf.py
+# verify only, no downloads and no manifest.json write:
+python3 Wan2.2/download_ti2v5b_gguf.py --check
 ```
 
-It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what is missing or has the wrong size, verifies the size of every file, checks SHA-256 for the 5 files that have a published hash, and rewrites `manifest.json`. Existing intact files are not downloaded again — the log line `downloading <file>` is printed before each check even when the transfer is skipped. Running it on the current workspace finished in 8.8 s on the last check (exit 0, saved in `run_attempt_artifacts/weights_check.txt`), changed no weight file, and rewrote `manifest.json` with identical content. Then recreate the environment with `bash Wan2.2/run_gguf_comfyui.sh --cpu` (or `--gpu`) or the steps in `RUN_ON_GPU.md`.
+It works on all 7 files in `Wan2.2/Wan2.2-TI2V-5B-GGUF/`: it downloads only what is missing or has the wrong size, verifies the size of every file, checks SHA-256 for the 5 files that have a published hash, and rewrites `manifest.json`. Existing intact files are not downloaded again — the log line `downloading <file>` is printed before each check even when the transfer is skipped. With `--check` it only verifies the files on disk: no downloads, no `manifest.json` write, and exit 1 on a missing file or hash mismatch. Running `--check` on the current workspace finished in 8.4 s (exit 0, saved in `run_attempt_artifacts/weights_check.txt`), changed no weight file, and wrote no `manifest.json`. Then recreate the environment with `bash Wan2.2/run_gguf_comfyui.sh --cpu` (or `--gpu`; from the fork root, `bash run_gguf_comfyui.sh --cpu`) or the steps in `RUN_ON_GPU.md`.
 
 ## Evidence on disk (last checked 2026-12-18)
 
-Saved check outputs in `Wan2.2/run_attempt_artifacts/`:
-- `weights_check.txt` — `download_ti2v5b_gguf.py --check`: 7 files, 11.60 GB, 5 SHA-256 OK, 2 size OK, exit 0 (8.8 s).
+Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
+- `weights_check.txt` — `download_ti2v5b_gguf.py --check`: 7 files, 11.60 GB, 5 SHA-256 OK, 2 size OK, exit 0 (8.4 s), no manifest write.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
 - `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` — machine, Python/torch/CUDA, imports, `pip check`, decord metadata, installed package freeze, and the restore list.
-- `comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log` — runs 1–3 logs (versions, load sizes, step bars, prompt totals, status, output list).
 - `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` — script test logs and Run 5 script log.
 - `bench_measurements.txt`, `bench_server_768x480.txt` — surviving raw CPU benchmark output.
 - `sample_frame_final_env.png`, `sample_frame_medium_320x192.png` — sample frames (256×160 and 320×192, RGB).
+
+Local only (on disk here, not in the pushed fork, because `.gitignore` ignores `*.log`):
+- `comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log` — runs 1–3 logs (versions, load sizes, step bars, prompt totals, status, output list).
 
 Numbers in this report that are **not** in any saved file on disk (they were observed in the run session and their raw log was deleted in cleanup): Run 1 and run 3 peak RSS and free RAM; the setup/total wall-clock times; the Run 4 prompt times (119.21 s, 146.91 s) and exit code 2; the Run 5 prompt time (179.55 s); the temporary imageio-ffmpeg MP4 test; and the 256×160 1-step, 256×160 3-step and 512×320 CPU table rows plus the peaks of the first four rows. Values derived by arithmetic from saved numbers (fixed costs, ratios, 341×, latent tokens) are marked in the text.
 
 ## Artifacts kept
 
+Items marked "local only" are on disk in this workspace but are not in the pushed fork. Everything else is tracked in git.
+
 - `Wan2.2/RUN_ATTEMPT.md` — this report
-- `Wan2.2/run_attempt_repo.log` — repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, ComfyUI logs and run logs for the three recorded runs, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `bench_measurements.txt` and `bench_server_768x480.txt` (raw output of the CPU performance measurements), `weights_check.txt`, `weights_structure.txt`, `mp4_check.txt`, `script_check.txt`, `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` (saved checks described under "Evidence on disk"), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`
-- `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
-- `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — downloaded weights + `manifest.json`
+- `Wan2.2/run_attempt_repo.log` — local only (ignored by `*.log`); repo `generate.py` failure output
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `bench_measurements.txt` and `bench_server_768x480.txt` (raw output of the CPU performance measurements), `weights_check.txt`, `weights_structure.txt`, `mp4_check.txt`, `script_check.txt`, `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` (saved checks described under "Evidence on disk"), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`; also the six runs 1–3 ComfyUI logs (`comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log`), local only (ignored by `*.log`)
+- `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — local only (ignored by `.gitignore`); MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
+- `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — local only (ignored by `.gitignore`); downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU); only CPU mode was tested, GPU mode is untested
 - `Wan2.2/RUN_ON_GPU.md` — GPU steps and one-command options
-- `ComfyUI/` — installed at the workspace root for runs 1–5, then removed in the final cleanup (not in git)
+- `ComfyUI/` — installed at the workspace root for runs 1–5, then removed in the final cleanup (local only, not in git)
