@@ -1,0 +1,253 @@
+== date: 2026-12-19T02:47:54Z ==
+== dry run ==
+[cleanup] ComfyUI folder: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI (present)
+[cleanup] setup marker: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/.venv/.wan_comfyui_ready (present)
+[cleanup] packages to uninstall: 36
+[cleanup]   Mako
+[cleanup]   PyOpenGL
+[cleanup]   SQLAlchemy
+[cleanup]   alembic
+[cleanup]   av
+[cleanup]   blake3
+[cleanup]   comfy-aimdo
+[cleanup]   comfy-angle
+[cleanup]   comfy-kitchen
+[cleanup]   comfyui-embedded-docs
+[cleanup]   comfyui-workflow-templates-core
+[cleanup]   comfyui-workflow-templates-json
+[cleanup]   comfyui-workflow-templates-media-api
+[cleanup]   comfyui-workflow-templates-media-assets-01
+[cleanup]   comfyui-workflow-templates-media-assets-02
+[cleanup]   comfyui-workflow-templates-media-assets-03
+[cleanup]   comfyui-workflow-templates-media-image
+[cleanup]   comfyui-workflow-templates-media-other
+[cleanup]   comfyui-workflow-templates-media-video
+[cleanup]   comfyui_frontend_package
+[cleanup]   comfyui_workflow_templates
+[cleanup]   gguf
+[cleanup]   httpcore2
+[cleanup]   httpx2
+[cleanup]   kornia
+[cleanup]   kornia_rs
+[cleanup]   opencv-python-headless
+[cleanup]   pydantic-settings
+[cleanup]   python-dotenv
+[cleanup]   sentencepiece
+[cleanup]   simpleeval
+[cleanup]   spandrel
+[cleanup]   tomlkit
+[cleanup]   torchsde
+[cleanup]   trampoline
+[cleanup]   truststore
+[cleanup] package to reinstall: opencv-python==4.11.0.86
+[cleanup] Dry run: nothing changed.
+rc=0
+== real cleanup ==
+[cleanup] ComfyUI folder: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI (present)
+[cleanup] setup marker: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/.venv/.wan_comfyui_ready (present)
+[cleanup] packages to uninstall: 36
+[cleanup]   Mako
+[cleanup]   PyOpenGL
+[cleanup]   SQLAlchemy
+[cleanup]   alembic
+[cleanup]   av
+[cleanup]   blake3
+[cleanup]   comfy-aimdo
+[cleanup]   comfy-angle
+[cleanup]   comfy-kitchen
+[cleanup]   comfyui-embedded-docs
+[cleanup]   comfyui-workflow-templates-core
+[cleanup]   comfyui-workflow-templates-json
+[cleanup]   comfyui-workflow-templates-media-api
+[cleanup]   comfyui-workflow-templates-media-assets-01
+[cleanup]   comfyui-workflow-templates-media-assets-02
+[cleanup]   comfyui-workflow-templates-media-assets-03
+[cleanup]   comfyui-workflow-templates-media-image
+[cleanup]   comfyui-workflow-templates-media-other
+[cleanup]   comfyui-workflow-templates-media-video
+[cleanup]   comfyui_frontend_package
+[cleanup]   comfyui_workflow_templates
+[cleanup]   gguf
+[cleanup]   httpcore2
+[cleanup]   httpx2
+[cleanup]   kornia
+[cleanup]   kornia_rs
+[cleanup]   opencv-python-headless
+[cleanup]   pydantic-settings
+[cleanup]   python-dotenv
+[cleanup]   sentencepiece
+[cleanup]   simpleeval
+[cleanup]   spandrel
+[cleanup]   tomlkit
+[cleanup]   torchsde
+[cleanup]   trampoline
+[cleanup]   truststore
+[cleanup] package to reinstall: opencv-python==4.11.0.86
+[cleanup] removed /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[cleanup] removed setup marker and server log (if present)
+Found existing installation: Mako 1.4.3
+Uninstalling Mako-1.4.3:
+  Successfully uninstalled Mako-1.4.3
+Found existing installation: PyOpenGL 4.0.0
+Uninstalling PyOpenGL-4.0.0:
+  Successfully uninstalled PyOpenGL-4.0.0
+Found existing installation: SQLAlchemy 2.1.10
+Uninstalling SQLAlchemy-2.1.10:
+  Successfully uninstalled SQLAlchemy-2.1.10
+Found existing installation: alembic 1.20.1
+Uninstalling alembic-1.20.1:
+  Successfully uninstalled alembic-1.20.1
+Found existing installation: av 19.1.0
+Uninstalling av-19.1.0:
+  Successfully uninstalled av-19.1.0
+Found existing installation: blake3 1.0.12
+Uninstalling blake3-1.0.12:
+  Successfully uninstalled blake3-1.0.12
+Found existing installation: comfy-aimdo 0.6.2
+Uninstalling comfy-aimdo-0.6.2:
+  Successfully uninstalled comfy-aimdo-0.6.2
+Found existing installation: comfy-angle 0.1.1
+Uninstalling comfy-angle-0.1.1:
+  Successfully uninstalled comfy-angle-0.1.1
+Found existing installation: comfy-kitchen 0.2.44
+Uninstalling comfy-kitchen-0.2.44:
+  Successfully uninstalled comfy-kitchen-0.2.44
+Found existing installation: comfyui-embedded-docs 0.5.20
+Uninstalling comfyui-embedded-docs-0.5.20:
+  Successfully uninstalled comfyui-embedded-docs-0.5.20
+Found existing installation: comfyui-workflow-templates-core 0.3.430
+Uninstalling comfyui-workflow-templates-core-0.3.430:
+  Successfully uninstalled comfyui-workflow-templates-core-0.3.430
+Found existing installation: comfyui-workflow-templates-json 0.1.165
+Uninstalling comfyui-workflow-templates-json-0.1.165:
+  Successfully uninstalled comfyui-workflow-templates-json-0.1.165
+Found existing installation: comfyui-workflow-templates-media-api 0.3.84
+Uninstalling comfyui-workflow-templates-media-api-0.3.84:
+  Successfully uninstalled comfyui-workflow-templates-media-api-0.3.84
+Found existing installation: comfyui-workflow-templates-media-assets-01 0.1.48
+Uninstalling comfyui-workflow-templates-media-assets-01-0.1.48:
+  Successfully uninstalled comfyui-workflow-templates-media-assets-01-0.1.48
+Found existing installation: comfyui-workflow-templates-media-assets-02 0.1.36
+Uninstalling comfyui-workflow-templates-media-assets-02-0.1.36:
+  Successfully uninstalled comfyui-workflow-templates-media-assets-02-0.1.36
+Found existing installation: comfyui-workflow-templates-media-assets-03 0.1.20
+Uninstalling comfyui-workflow-templates-media-assets-03-0.1.20:
+  Successfully uninstalled comfyui-workflow-templates-media-assets-03-0.1.20
+Found existing installation: comfyui-workflow-templates-media-image 0.3.160
+Uninstalling comfyui-workflow-templates-media-image-0.3.160:
+  Successfully uninstalled comfyui-workflow-templates-media-image-0.3.160
+Found existing installation: comfyui-workflow-templates-media-other 0.3.229
+Uninstalling comfyui-workflow-templates-media-other-0.3.229:
+  Successfully uninstalled comfyui-workflow-templates-media-other-0.3.229
+Found existing installation: comfyui-workflow-templates-media-video 0.3.101
+Uninstalling comfyui-workflow-templates-media-video-0.3.101:
+  Successfully uninstalled comfyui-workflow-templates-media-video-0.3.101
+Found existing installation: comfyui_frontend_package 1.62.3
+Uninstalling comfyui_frontend_package-1.62.3:
+  Successfully uninstalled comfyui_frontend_package-1.62.3
+Found existing installation: comfyui_workflow_templates 0.11.142
+Uninstalling comfyui_workflow_templates-0.11.142:
+  Successfully uninstalled comfyui_workflow_templates-0.11.142
+Found existing installation: gguf 0.19.0
+Uninstalling gguf-0.19.0:
+  Successfully uninstalled gguf-0.19.0
+Found existing installation: httpcore2 2.18.1
+Uninstalling httpcore2-2.18.1:
+  Successfully uninstalled httpcore2-2.18.1
+Found existing installation: httpx2 2.18.1
+Uninstalling httpx2-2.18.1:
+  Successfully uninstalled httpx2-2.18.1
+Found existing installation: kornia 0.9.2
+Uninstalling kornia-0.9.2:
+  Successfully uninstalled kornia-0.9.2
+Found existing installation: kornia_rs 0.2.0
+Uninstalling kornia_rs-0.2.0:
+  Successfully uninstalled kornia_rs-0.2.0
+Found existing installation: opencv-python-headless 4.11.0.86
+Uninstalling opencv-python-headless-4.11.0.86:
+  Successfully uninstalled opencv-python-headless-4.11.0.86
+Found existing installation: pydantic-settings 2.16.4
+Uninstalling pydantic-settings-2.16.4:
+  Successfully uninstalled pydantic-settings-2.16.4
+Found existing installation: python-dotenv 1.2.4
+Uninstalling python-dotenv-1.2.4:
+  Successfully uninstalled python-dotenv-1.2.4
+Found existing installation: sentencepiece 0.2.3
+Uninstalling sentencepiece-0.2.3:
+  Successfully uninstalled sentencepiece-0.2.3
+Found existing installation: simpleeval 1.0.8
+Uninstalling simpleeval-1.0.8:
+  Successfully uninstalled simpleeval-1.0.8
+Found existing installation: spandrel 0.4.2
+Uninstalling spandrel-0.4.2:
+  Successfully uninstalled spandrel-0.4.2
+Found existing installation: tomlkit 0.15.3
+Uninstalling tomlkit-0.15.3:
+  Successfully uninstalled tomlkit-0.15.3
+Found existing installation: torchsde 0.2.6
+Uninstalling torchsde-0.2.6:
+  Successfully uninstalled torchsde-0.2.6
+Found existing installation: trampoline 0.1.2
+Uninstalling trampoline-0.1.2:
+  Successfully uninstalled trampoline-0.1.2
+Found existing installation: truststore 0.10.5
+Uninstalling truststore-0.10.5:
+  Successfully uninstalled truststore-0.10.5
+[cleanup] pip check:
+No broken requirements found.
+OK   venv: 153 packages match the baseline /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/venv_freeze_current.txt
+[cleanup] DONE: ComfyUI and setup packages removed. Weights and venv are kept.
+rc=0
+== post-cleanup state ==
+ls: cannot access '../ComfyUI': No such file or directory
+ls: cannot access '.venv/.wan_comfyui_ready': No such file or directory
+pip 26.3.1 from /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/.venv/lib/python3.12/site-packages/pip (python 3.12)
+No broken requirements found.
+pipcheck=0
+FAIL package: cv2: ImportError: libGL.so.1: cannot open shared object file: No such file or directory
+FAIL package: gguf: ModuleNotFoundError: No module named 'gguf'
+FAIL package: sentencepiece: ModuleNotFoundError: No module named 'sentencepiece'
+FAIL ComfyUI: not installed at /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI (run without --check to install)
+FAIL ComfyUI-GGUF node missing
+[wan-run] CHECK FAILED
+check_after_cleanup_rc=1
+[02:48:34] ALL DONE: 7 files, 11.60 GB (check only)
+weights_rc=0
+== reinstall ==
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Installing Python packages and ComfyUI (first run only) ...
+Cloning into '/workspace/chats/406f182b391d0911ba0eb80b/ComfyUI'...
+Cloning into '/workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/custom_nodes/ComfyUI-GGUF'...
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+diffusers 0.39.0 requires huggingface-hub<2.0,>=0.34.0, but you have huggingface-hub 2.8.0 which is incompatible.
+[wan-run] Setup done.
+[wan-run] Setup only: weights, venv, packages, ComfyUI, and weight links are ready.
+[wan-run] No server started and no generation run. Use --check to verify, or run without --setup-only to generate.
+rc=0
+== check after reinstall ==
+[wan-run] Check mode: verifying weights, packages, and mode (no installs, no server, no generation).
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] CHECK PASSED
+rc=0

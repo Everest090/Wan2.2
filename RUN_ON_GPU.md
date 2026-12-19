@@ -17,6 +17,10 @@ bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --ste
 # install only (weights, venv, packages, ComfyUI, weight links); no server, no generation
 bash Wan2.2/run_gguf_comfyui.sh --setup-only --cpu
 
+# remove the setup again and restore the cleaned venv (keeps weights and .venv)
+bash Wan2.2/cleanup_setup.sh --dry-run
+bash Wan2.2/cleanup_setup.sh --yes
+
 # start from an image (TI2V): the file is copied to ComfyUI/input at run time
 bash Wan2.2/run_gguf_comfyui.sh --cpu --image /path/to/start.png --width 256 --height 160 --length 5 --steps 2
 
