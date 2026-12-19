@@ -25,3 +25,11 @@ pip_check_exit=1
 --- venv_freeze_current lines: 154
 --- diff current freeze vs /tmp/bench_before_freeze.txt:
 identical
+--- re-check after decord metadata fix (2026-12-19T00:24:45Z) ---
+decord WHEEL tags: ['Tag: py3-none-manylinux2010_x86_64']
+decord RECORD top_level line: ['decord-0.6.0.dist-info/top_level.txt,sha256=2gcXRGxvur2Z1iLmIE4fxL6cmywVZYD__8rzDGIEZDM,7']
+top_level.txt bytes: b'decord\n' len 7
+import decord OK 0.6.0 VideoReader frames: 5 frame shape: (160, 256, 3)
+--- pip check ---
+No broken requirements found.
+pip_check_exit=0
