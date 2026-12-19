@@ -185,7 +185,19 @@ What it does:
 
 The five prompts took about 14 minutes in total before, plus two server startups, so expect about 20 minutes on this VM. The jobs write their output PNGs under `ComfyUI/output/bench/` (not in git).
 
-Status: `bench_cpu.py` was tested with `--dry-run` and against a stub ComfyUI HTTP server. That test checked all five settings, the cold/warm server switch, and the five saved log files. The five-row rerun itself was not run here, because ComfyUI is removed in the cleaned state.
+### Rerun result (2026-12-19)
+
+The five rows were run for real on this VM with `python3 Wan2.2/bench_cpu.py --port 8188` after a fresh `run_gguf_comfyui.sh --cpu` setup. All five rows finished and the script exited 0. The script's output is saved in `run_attempt_artifacts/bench_cpu_run_20261219.txt`, and the raw server log for each row is saved in `run_attempt_artifacts/bench_cpu_<n>_<label>.txt`. Cold logs (rows 1 and 5) include the model load lines (text encoder 6419.48 MB, DiT 3358.02 MB, VAE 2688.17 MB); warm logs (rows 2–4) hold only their own run.
+
+| Row | Size | Frames | Steps | Server | Time per step (bar) | Prompt total | Wall time | VmHWM |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 256×160 | 5 | 1 | cold | 29.0 s | 145.39 s | 150.1 s | 12,529,092 kB |
+| 2 | 256×160 | 5 | 3 | warm | 27.4 s average (82.3 s for 3 steps) | 95.41 s | 100.1 s | 12,513,872 kB |
+| 3 | 256×160 | 9 | 1 | warm | 30.7 s | 51.42 s | 55.0 s | 12,514,872 kB |
+| 4 | 512×320 | 5 | 1 | warm | 40.2 s | 88.67 s | 90.1 s | 12,515,320 kB |
+| 5 | 768×480 | 5 | 1 | cold | 61.2 s | 266.26 s | 268.8 s | 12,528,072 kB |
+
+The prompt totals and step bars come from each saved log; `VmHWM` and wall time come from the saved script output. These numbers differ from the 2026-12-18 table above because this shared VM's speed changed between runs (step time on the same settings ranged from 19.8 to 33.6 s before, and rows 1–5 here took 29.0 to 61.2 s per step). Both sets are real measurements: the table above keeps the original run, and the raw logs for this rerun are on disk. Earlier `bench_cpu.py` was also tested with `--dry-run` and a stub ComfyUI server.
 
 ## Run 4 — one-command script test (`run_gguf_comfyui.sh`)
 
@@ -337,7 +349,8 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
 - `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` — machine, Python/torch/CUDA, imports, `pip check`, decord metadata, installed package freeze, and the restore list.
 - `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` — script test logs and Run 5 script log.
-- `bench_measurements.txt`, `bench_server_768x480.txt` — surviving raw CPU benchmark output.
+- `bench_measurements.txt`, `bench_server_768x480.txt` — surviving raw CPU benchmark output from 2026-12-18.
+- `bench_cpu_run_20261219.txt`, `bench_cpu_<n>_<label>.txt` — output and raw server logs of the five-row benchmark rerun on 2026-12-19.
 - `sample_frame_final_env.png`, `sample_frame_medium_320x192.png` — sample frames (256×160 and 320×192, RGB).
 
 Local only (on disk here, not in the pushed fork, because `.gitignore` ignores `*.log`):
@@ -351,7 +364,7 @@ Items marked "local only" are on disk in this workspace but are not in the pushe
 
 - `Wan2.2/RUN_ATTEMPT.md` — this report
 - `Wan2.2/run_attempt_repo.log` — local only (ignored by `*.log`); repo `generate.py` failure output
-- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `bench_measurements.txt` and `bench_server_768x480.txt` (raw output of the CPU performance measurements), `weights_check.txt`, `weights_structure.txt`, `mp4_check.txt`, `script_check.txt`, `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` (saved checks described under "Evidence on disk"), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`; also the six runs 1–3 ComfyUI logs (`comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log`), local only (ignored by `*.log`)
+- `Wan2.2/run_attempt_artifacts/` — `submit_wan.py`, `submit_wan_big.py`, `submit_wan_gpu.py`, `script_test_first_run.txt`, `script_test_final_run.txt`, `full_run_with_mp4.txt` (Run 5), `bench_measurements.txt` and `bench_server_768x480.txt` (raw output of the 2026-12-18 CPU performance measurements), `bench_cpu_run_20261219.txt` and `bench_cpu_1_256x160_5f_1step_cold.txt` … `bench_cpu_5_768x480_5f_1step_cold.txt` (output and raw server logs of the 2026-12-19 five-row rerun), `weights_check.txt`, `weights_structure.txt`, `mp4_check.txt`, `script_check.txt`, `env_check.txt`, `venv_freeze_current.txt`, `venv_restore_packages.txt` (saved checks described under "Evidence on disk"), `sample_frame_final_env.png`, `sample_frame_medium_320x192.png`; also the six runs 1–3 ComfyUI logs (`comfy.log`, `comfy2.log`, `comfy3.log`, `comfy_run.log`, `comfy_run2.log`, `comfy_run3.log`), local only (ignored by `*.log`)
 - `Wan2.2/wan2.2_ti2v_5b_run_20261218_161506.mp4` — local only (ignored by `.gitignore`); MP4 from Run 5 (5 frames, H.264, 256×160, made with the `imageio-ffmpeg` fallback)
 - `Wan2.2/Wan2.2-TI2V-5B-GGUF/` — local only (ignored by `.gitignore`); downloaded weights + `manifest.json`
 - `Wan2.2/run_gguf_comfyui.sh` — one-command setup and run script (CPU or GPU); only CPU mode was tested, GPU mode is untested
