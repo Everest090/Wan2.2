@@ -32,7 +32,12 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 
 # fast self-test: --check plus setup, weight links, and the workflow (no installs, no generation)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
+
+# check all options in one command (no server, no generation; needs the setup installed)
+bash Wan2.2/test_run_options.sh
 ```
+
+`test_run_options.sh` runs `--check`, `--self-test`, `--emit-workflow` with and without `--image` (using `examples/i2v_input.JPG`), `--setup-only`, and `cleanup_setup.sh --dry-run`. It checks each exit code and output, checks both workflow JSONs (10 nodes plain, 11 nodes with `LoadImage` linked to `start_image`), and checks that no ComfyUI server runs at the end. It writes only to a temp folder.
 
 With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. A real CPU image-to-video run with `--image` (256×160, 5 frames, 1 step) succeeded on 2026-12-19 (exit 0, 5 frames, MP4). No GPU image-to-video run was made.
 
