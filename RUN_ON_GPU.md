@@ -14,6 +14,9 @@ bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
 # smaller/faster settings
 bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
 
+# start from an image (TI2V): the file is copied to ComfyUI/input at run time
+bash Wan2.2/run_gguf_comfyui.sh --cpu --image /path/to/start.png --width 256 --height 160 --length 5 --steps 2
+
 # CPU smoke test (same as the test runs)
 bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 
@@ -23,6 +26,8 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # fast self-test: --check plus setup, weight links, and the workflow (no installs, no generation)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 ```
+
+With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. Only the workflow shape was checked for image-to-video; a full image-to-video generation was not run.
 
 The `--self-test` mode is a fast pre-flight check for a machine that is already set up. It runs every `--check` test, then also checks:
 - the setup marker, the ComfyUI checkout, and the ComfyUI-GGUF node are present;

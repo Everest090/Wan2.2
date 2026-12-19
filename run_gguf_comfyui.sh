@@ -19,6 +19,8 @@ MARKER="$VENV/.wan_comfyui_ready"
 
 MODE="auto"          # auto | cpu | gpu
 PROMPT="Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage."
+IMAGE=""             # optional start image for TI2V (copied to ComfyUI/input)
+IMAGE_NAME=""
 WIDTH=1280
 HEIGHT=704
 LENGTH=121
@@ -38,6 +40,8 @@ usage() {
 Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
   --prompt TEXT        Text prompt
+  --image PATH         Start from an image (TI2V). The file is copied to ComfyUI/input
+                       at run time; in --check/--self-test it is only validated.
   --width N            Video width  (default 1280, must be a multiple of 32)
   --height N           Video height (default 704, must be a multiple of 32)
   --length N           Frame count (default 121, must be 4n+1)
@@ -61,6 +65,7 @@ while [ $# -gt 0 ]; do
     --cpu) MODE="cpu" ;;
     --gpu) MODE="gpu" ;;
     --prompt) PROMPT="$2"; shift ;;
+    --image) IMAGE="$2"; shift ;;
     --width) WIDTH="$2"; shift ;;
     --height) HEIGHT="$2"; shift ;;
     --length) LENGTH="$2"; shift ;;
@@ -80,6 +85,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+if [ -n "$IMAGE" ]; then
+  IMAGE_NAME="$(basename "$IMAGE")"
+fi
+
 log() { echo "[wan-run] $*"; }
 
 # Build the workflow JSON. Used by --self-test and by the real run.
@@ -87,19 +96,23 @@ emit_workflow() {
   local prefix="${1:-selftest}"
   WAN_PROMPT="$PROMPT" WAN_WIDTH="$WIDTH" WAN_HEIGHT="$HEIGHT" WAN_LENGTH="$LENGTH" \
   WAN_STEPS="$STEPS" WAN_CFG="$CFG" WAN_SHIFT="$SHIFT" WAN_SEED="$SEED" \
-  WAN_PREFIX="$prefix" python3 - <<'PYEOF'
+  WAN_PREFIX="$prefix" WAN_IMAGE_NAME="$IMAGE_NAME" python3 - <<'PYEOF'
 import json, os
 
 e = os.environ
+latent_inputs = {
+    "vae": ["3", 0], "width": int(e["WAN_WIDTH"]), "height": int(e["WAN_HEIGHT"]),
+    "length": int(e["WAN_LENGTH"]), "batch_size": 1}
+image_name = e.get("WAN_IMAGE_NAME", "")
+if image_name:
+    latent_inputs["start_image"] = ["11", 0]
 prompt = {
     "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "Wan2.2-TI2V-5B-Q4_K_M.gguf"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan"}},
     "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}},
     "4": {"class_type": "CLIPTextEncode", "inputs": {"text": e["WAN_PROMPT"], "clip": ["2", 0]}},
     "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
-    "6": {"class_type": "Wan22ImageToVideoLatent", "inputs": {
-        "vae": ["3", 0], "width": int(e["WAN_WIDTH"]), "height": int(e["WAN_HEIGHT"]),
-        "length": int(e["WAN_LENGTH"]), "batch_size": 1}},
+    "6": {"class_type": "Wan22ImageToVideoLatent", "inputs": latent_inputs},
     "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": float(e["WAN_SHIFT"])}},
     "8": {"class_type": "KSampler", "inputs": {
         "model": ["7", 0], "seed": int(e["WAN_SEED"]), "steps": int(e["WAN_STEPS"]),
@@ -108,6 +121,8 @@ prompt = {
     "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}},
     "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": e["WAN_PREFIX"]}},
 }
+if image_name:
+    prompt["11"] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
 print(json.dumps(prompt))
 PYEOF
 }
@@ -202,6 +217,23 @@ PYEOF
     FAIL=1
   fi
 
+  # optional TI2V start image
+  if [ -n "$IMAGE" ]; then
+    if [ ! -f "$IMAGE" ] || [ ! -r "$IMAGE" ] || [ ! -s "$IMAGE" ]; then
+      echo "FAIL image: $IMAGE not found, not readable, or empty"
+      FAIL=1
+    elif python3 - "$IMAGE" <<'PYEOF'
+import mimetypes, sys
+p = sys.argv[1]
+m, _ = mimetypes.guess_type(p, strict=False)
+if not (m or "").startswith("image/"):
+    print(f"FAIL image: {p} is not an image file type ({m or 'unknown'})")
+    sys.exit(1)
+print(f"OK   image: {p} ({m})")
+PYEOF
+    then :; else FAIL=1; fi
+  fi
+
   # CPU or GPU mode
   GPU_OK=0
   if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1 \
@@ -258,12 +290,39 @@ PYEOF
     if ! command -v python3 >/dev/null 2>&1; then
       FAIL=1
     else
-      WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" python3 - <<'PYEOF' || FAIL=1
+      WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" WAN_IMAGE_PATH="$IMAGE" python3 - <<'PYEOF' || FAIL=1
 import json, os, sys
 
 wf = json.loads(os.environ["WAN_WORKFLOW"])
 comfy = os.environ["COMFY"]
+img_path = os.environ.get("WAN_IMAGE_PATH", "")
 bad = 0
+
+# 0. start_image wiring: LoadImage only when --image is given, linked to the latent node
+latent_nodes = [(cid, n) for cid, n in wf.items() if n["class_type"] == "Wan22ImageToVideoLatent"]
+img_nodes = [(cid, n) for cid, n in wf.items() if n["class_type"] == "LoadImage"]
+if img_path:
+    want = os.path.basename(img_path)
+    if len(img_nodes) != 1:
+        print(f"FAIL workflow: expected one LoadImage node, found {len(img_nodes)}"); bad += 1
+    else:
+        img_id, img_node = img_nodes[0]
+        got = img_node["inputs"].get("image")
+        if got != want:
+            print(f"FAIL workflow: LoadImage asks for {got}, expected {want}"); bad += 1
+        else:
+            print(f"OK   workflow: LoadImage node {img_id} uses {want}")
+        for cid, node in latent_nodes:
+            if node["inputs"].get("start_image") != [img_id, 0]:
+                print(f"FAIL workflow: node {cid} start_image is not linked to LoadImage {img_id}"); bad += 1
+            else:
+                print(f"OK   workflow: node {cid} start_image <- LoadImage {img_id}")
+else:
+    if img_nodes:
+        print("FAIL workflow: LoadImage node present but no --image given"); bad += 1
+    for cid, node in latent_nodes:
+        if "start_image" in node["inputs"]:
+            print(f"FAIL workflow: node {cid} has start_image but no --image given"); bad += 1
 
 # 1. sizes: width and height multiples of 32, length 4n+1, positive steps/cfg
 for node in wf.values():
@@ -335,6 +394,23 @@ PYEOF
   fi
 fi
 
+# Validate the start image before any setup work.
+if [ -n "$IMAGE" ]; then
+  if [ ! -f "$IMAGE" ] || [ ! -r "$IMAGE" ] || [ ! -s "$IMAGE" ]; then
+    echo "Image not found, not readable, or empty: $IMAGE" >&2
+    exit 1
+  fi
+  if ! python3 - "$IMAGE" <<'PYEOF'
+import mimetypes, sys
+m, _ = mimetypes.guess_type(sys.argv[1], strict=False)
+sys.exit(0 if (m or "").startswith("image/") else 1)
+PYEOF
+  then
+    echo "Not an image file type: $IMAGE" >&2
+    exit 1
+  fi
+fi
+
 # ---------- 1. weights ----------
 if [ ! -f "$WEIGHTS_DIR/manifest.json" ]; then
   log "Weights not found. Downloading Wan2.2-TI2V-5B GGUF set (11.6 GB) ..."
@@ -385,6 +461,17 @@ mkdir -p "$COMFY/models/diffusion_models" "$COMFY/models/text_encoders" "$COMFY/
 ln -sfn "$WEIGHTS_DIR/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf" "$COMFY/models/diffusion_models/"
 ln -sfn "$WEIGHTS_DIR/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors" "$COMFY/models/text_encoders/"
 ln -sfn "$WEIGHTS_DIR/vae/wan2.2_vae.safetensors" "$COMFY/models/vae/"
+
+# Copy the start image (TI2V) into ComfyUI/input so LoadImage can read it.
+if [ -n "$IMAGE" ]; then
+  mkdir -p "$COMFY/input"
+  SRC_REAL="$(readlink -f "$IMAGE")"
+  DST_REAL="$COMFY/input/$IMAGE_NAME"
+  if [ ! -f "$DST_REAL" ] || [ "$SRC_REAL" != "$(readlink -f "$DST_REAL")" ] || [ "$(stat -c %s "$IMAGE")" != "$(stat -c %s "$DST_REAL")" ]; then
+    cp -f "$IMAGE" "$DST_REAL"
+  fi
+  log "Image: $IMAGE -> $COMFY/input/$IMAGE_NAME"
+fi
 
 # ---------- 5. pick CPU or GPU ----------
 if [ "$MODE" = "auto" ]; then
@@ -439,6 +526,7 @@ fi
 # ---------- 7. submit workflow and wait ----------
 RUN_PREFIX="wan_run/run_$(date +%Y%m%d_%H%M%S)"
 log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}"
+if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
 
 WORKFLOW_JSON="$(emit_workflow "$RUN_PREFIX")"
 WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$WORKFLOW_JSON" python - <<'PYEOF'
