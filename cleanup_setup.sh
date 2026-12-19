@@ -11,11 +11,13 @@ VENV="$SCRIPT_DIR/.venv"
 MARKER="$VENV/.wan_comfyui_ready"
 BASELINE="$SCRIPT_DIR/run_attempt_artifacts/venv_freeze_current.txt"
 OPENCV="opencv-python==4.11.0.86"
+PORT=8188
 
 usage() {
   cat <<'EOF'
 Usage: cleanup_setup.sh [options]
   --dry-run   Show what would be removed, then exit (changes nothing)
+  --port N    ComfyUI port to check for a running server (default 8188)
   --yes, -y   Do not ask for confirmation
   -h, --help  Show this help
 
@@ -31,6 +33,7 @@ YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --port) PORT="$2"; shift ;;
     --yes|-y) YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
@@ -67,8 +70,8 @@ print("\n".join(sorted(cur[k] for k in set(cur) - base)))
 PYEOF
 )
 
-if curl -s -m 2 -o /dev/null "http://127.0.0.1:8188/system_stats" 2>/dev/null; then
-  echo "ComfyUI answers on port 8188. Stop the server first." >&2
+if curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/system_stats" 2>/dev/null; then
+  echo "ComfyUI answers on port $PORT. Stop the server first." >&2
   exit 1
 fi
 

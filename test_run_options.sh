@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end option check for run_gguf_comfyui.sh and cleanup_setup.sh.
-# Runs: --check, --self-test, --emit-workflow (plain and with --image),
-# --setup-only, and cleanup_setup.sh --dry-run.
+# Runs: --check, --self-test, --emit-workflow (plain, with --image, with a prompt file,
+# seeds, and negative prompt), --self-test with a prompt file/seeds/negative,
+# --dry-run, --setup-only, cleanup_setup.sh --dry-run, and bad-input failures.
 # Starts no server and runs no generation. Writes only to a temp folder.
 # Usage: bash test_run_options.sh   (from the repo root or from Wan2.2/)
 set -uo pipefail
@@ -12,6 +13,7 @@ CLEANUP="$SCRIPT_DIR/cleanup_setup.sh"
 IMAGE="$SCRIPT_DIR/examples/i2v_input.JPG"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+printf '# comment line\n\nFirst test prompt\nSecond test prompt\n' > "$TMP/prompts.txt"
 
 PASS=0
 FAIL=0
@@ -20,6 +22,7 @@ bad() { echo "[test-all] FAIL $*"; FAIL=$((FAIL + 1)); }
 
 # run_step NAME EXPECTED_TEXT COMMAND...
 # Runs COMMAND, expects exit 0 and EXPECTED_TEXT in the output.
+# The full output is kept in $TMP/NAME.txt for extra greps.
 run_step() {
   local name="$1" want="$2"; shift 2
   local out="$TMP/$name.txt" rc=0
@@ -37,8 +40,40 @@ run_step() {
   ok "$name (exit 0, output has: $want)"
 }
 
+# output_has NAME TEXT
+# Checks that the saved output of run_step NAME contains TEXT.
+output_has() {
+  local name="$1" want="$2"
+  if grep -qF -- "$want" "$TMP/$name.txt" 2>/dev/null; then
+    ok "$name output has: $want"
+  else
+    bad "$name output does not contain: $want"
+    sed 's/^/    /' "$TMP/$name.txt"
+  fi
+}
+
+# run_fail NAME EXPECTED_TEXT COMMAND...
+# Runs COMMAND, expects a nonzero exit and EXPECTED_TEXT in the output.
+run_fail() {
+  local name="$1" want="$2"; shift 2
+  local out="$TMP/$name.txt" rc=0
+  "$@" > "$out" 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    bad "$name: exit 0 (expected failure)"
+    sed 's/^/    /' "$out"
+    return
+  fi
+  if ! grep -qF -- "$want" "$out"; then
+    bad "$name: output does not contain: $want"
+    sed 's/^/    /' "$out"
+    return
+  fi
+  ok "$name (exit $rc, output has: $want)"
+}
+
 # check_workflow LABEL FILE WANT_IMAGE_NAME
 # Checks the emitted workflow JSON: 10 nodes plain, 11 nodes with --image.
+# With --image, the size must be a multiple of 32 and not the 1280x704 default.
 check_workflow() {
   local label="$1" file="$2" want_image="${3:-}"
   python3 - "$file" "$want_image" "$label" <<'PYEOF'
@@ -73,6 +108,14 @@ if want_image:
         if len(lat) == 1 and lat[0][1]["inputs"].get("start_image") != [img_id, 0]:
             print(f"node {lat[0][0]} start_image is not linked to LoadImage {img_id}")
             bad += 1
+    if len(lat) == 1:
+        w, h = lat[0][1]["inputs"]["width"], lat[0][1]["inputs"]["height"]
+        if w % 32 or h % 32:
+            print(f"size {w}x{h} is not a multiple of 32")
+            bad += 1
+        if (w, h) == (1280, 704):
+            print("size is still the 1280x704 default; expected it from the image")
+            bad += 1
 else:
     if len(wf) != 10:
         print(f"node count {len(wf)}, expected 10")
@@ -102,6 +145,7 @@ run_step "check" "CHECK PASSED" bash "$RUN" --check
 
 # 2. --self-test
 run_step "self-test" "CHECK PASSED" bash "$RUN" --self-test
+output_has "self-test" "OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)"
 
 # 3. --emit-workflow without --image
 if bash "$RUN" --emit-workflow test_all_plain > "$TMP/wf_plain.json" 2> "$TMP/wf_plain.err"; then
@@ -115,12 +159,12 @@ else
   sed 's/^/    /' "$TMP/wf_plain.err"
 fi
 
-# 4. --emit-workflow with --image
+# 4. --emit-workflow with --image (size taken from the image, rounded to 32)
 if [ ! -f "$IMAGE" ]; then
   bad "--emit-workflow --image: example image missing: $IMAGE"
 elif bash "$RUN" --emit-workflow test_all_image --image "$IMAGE" > "$TMP/wf_image.json" 2> "$TMP/wf_image.err"; then
   if OUT="$(check_workflow test_all_image "$TMP/wf_image.json" "$(basename "$IMAGE")" 2>&1)"; then
-    ok "--emit-workflow --image (11 nodes, LoadImage -> start_image)"
+    ok "--emit-workflow --image (11 nodes, LoadImage -> start_image, size from image)"
   else
     bad "--emit-workflow --image: $OUT"
   fi
@@ -129,13 +173,66 @@ else
   sed 's/^/    /' "$TMP/wf_image.err"
 fi
 
-# 5. --setup-only (no server, no generation)
+# 5. --emit-workflow with --prompt-file, --seeds, and --negative (first prompt and seed)
+if bash "$RUN" --emit-workflow test_all_batch --prompt-file "$TMP/prompts.txt" \
+     --seeds "7, 9" --negative "blurry" > "$TMP/wf_batch.json" 2> "$TMP/wf_batch.err"; then
+  if OUT="$(python3 - "$TMP/wf_batch.json" <<'PYEOF' 2>&1
+import json, sys
+wf = json.load(open(sys.argv[1]))
+bad = 0
+if len(wf) != 10:
+    print(f"node count {len(wf)}, expected 10"); bad += 1
+for n in wf.values():
+    if n["class_type"] == "KSampler":
+        if n["inputs"].get("seed") != 7:
+            print(f"seed {n['inputs'].get('seed')}, expected 7"); bad += 1
+        pos = wf[n["inputs"]["positive"][0]]["inputs"].get("text")
+        neg = wf[n["inputs"]["negative"][0]]["inputs"].get("text")
+        if pos != "First test prompt":
+            print(f"positive prompt {pos!r}, expected 'First test prompt'"); bad += 1
+        if neg != "blurry":
+            print(f"negative prompt {neg!r}, expected 'blurry'"); bad += 1
+sys.exit(1 if bad else 0)
+PYEOF
+)"; then
+    ok "--emit-workflow --prompt-file/--seeds/--negative (first prompt, first seed, negative)"
+  else
+    bad "--emit-workflow --prompt-file/--seeds/--negative: $OUT"
+  fi
+else
+  bad "--emit-workflow --prompt-file/--seeds/--negative: command failed"
+  sed 's/^/    /' "$TMP/wf_batch.err"
+fi
+
+# 6. --self-test with a prompt file, seeds, and a negative prompt
+run_step "self-test-batch" "CHECK PASSED" bash "$RUN" --self-test \
+  --prompt-file "$TMP/prompts.txt" --seeds "42, 7" --negative "blurry"
+output_has "self-test-batch" "OK   prompt-file:"
+output_has "self-test-batch" "2 prompt(s)"
+output_has "self-test-batch" "OK   seeds: 2 seed(s): 42 7"
+output_has "self-test-batch" "seed 42"
+
+# 7. --dry-run prints the batch plan and runs nothing
+run_step "dry-run" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
+  --prompt-file "$TMP/prompts.txt" --seeds "42, 7" --negative "blurry" \
+  --width 256 --height 160 --length 5 --steps 1
+output_has "dry-run" "Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)"
+output_has "dry-run" "Job 4: prompt 2, seed 7 -> prefix wan_run/run_"
+output_has "dry-run" "MP4 wan2.2_ti2v_5b_run_"
+output_has "dry-run" "Negative prompt: blurry"
+
+# 8. Bad input fails without a server
+run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"
+run_fail "self-test-missing-prompt-file" "FAIL prompt-file" bash "$RUN" --self-test --prompt-file "$TMP/missing.txt"
+
+# 9. --setup-only (no server, no generation)
 run_step "setup-only" "Setup only:" bash "$RUN" --setup-only
 
-# 6. cleanup_setup.sh --dry-run (changes nothing)
+# 10. cleanup_setup.sh --dry-run (changes nothing), default port and --port
 run_step "cleanup-dry-run" "Dry run: nothing changed." bash "$CLEANUP" --dry-run
+run_step "cleanup-dry-run-port" "Dry run: nothing changed." bash "$CLEANUP" --dry-run --port 8199
 
-# 7. The script must not leave a server running.
+# 11. The script must not leave a server running.
 if [ "$SERVER_BEFORE" = "0" ] && curl -s -m 2 -o /dev/null "http://127.0.0.1:8188/system_stats" 2>/dev/null; then
   bad "server: a ComfyUI server answers on port 8188 after the checks"
 else

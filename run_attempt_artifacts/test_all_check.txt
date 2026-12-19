@@ -1,10 +1,25 @@
 [test-all] Wan 2.2 run option checks (no server, no generation)
 [test-all] OK   check (exit 0, output has: CHECK PASSED)
 [test-all] OK   self-test (exit 0, output has: CHECK PASSED)
+[test-all] OK   self-test output has: OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
 [test-all] OK   --emit-workflow plain (10 nodes, no LoadImage)
-[test-all] OK   --emit-workflow --image (11 nodes, LoadImage -> start_image)
+[test-all] OK   --emit-workflow --image (11 nodes, LoadImage -> start_image, size from image)
+[test-all] OK   --emit-workflow --prompt-file/--seeds/--negative (first prompt, first seed, negative)
+[test-all] OK   self-test-batch (exit 0, output has: CHECK PASSED)
+[test-all] OK   self-test-batch output has: OK   prompt-file:
+[test-all] OK   self-test-batch output has: 2 prompt(s)
+[test-all] OK   self-test-batch output has: OK   seeds: 2 seed(s): 42 7
+[test-all] OK   self-test-batch output has: seed 42
+[test-all] OK   dry-run (exit 0, output has: Dry run complete. Nothing was changed.)
+[test-all] OK   dry-run output has: Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)
+[test-all] OK   dry-run output has: Job 4: prompt 2, seed 7 -> prefix wan_run/run_
+[test-all] OK   dry-run output has: MP4 wan2.2_ti2v_5b_run_
+[test-all] OK   dry-run output has: Negative prompt: blurry
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+[test-all] OK   self-test-missing-prompt-file (exit 1, output has: FAIL prompt-file)
 [test-all] OK   setup-only (exit 0, output has: Setup only:)
 [test-all] OK   cleanup-dry-run (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   cleanup-dry-run-port (exit 0, output has: Dry run: nothing changed.)
 [test-all] OK   server: no ComfyUI server is running after the checks
-[test-all] 7 passed, 0 failed
+[test-all] 22 passed, 0 failed
 [test-all] TEST PASSED
