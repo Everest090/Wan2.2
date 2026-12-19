@@ -2,7 +2,8 @@
 # End-to-end option check for run_gguf_comfyui.sh and cleanup_setup.sh.
 # Runs: --check, --self-test, --emit-workflow (plain, with --image, with a prompt file,
 # seeds, and negative prompt), --self-test with a prompt file/seeds/negative,
-# --dry-run (with the batch summary table preview), --setup-only,
+# --dry-run (with the batch summary table preview and manifest resume preview),
+# the batch manifest helper (init/status/update/resume), --setup-only,
 # cleanup_setup.sh --dry-run, and bad-input failures.
 # Starts no server and runs no generation. Writes only to a temp folder.
 # Usage: bash test_run_options.sh   (from the repo root or from Wan2.2/)
@@ -227,6 +228,61 @@ if grep -qE '^  4 +Second test prompt +7 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+_p2
 else
   bad "dry-run summary preview row 4 is missing or wrong"
   sed 's/^/    /' "$TMP/dry-run.txt"
+fi
+
+# 7b. --dry-run reports the manifest path and writes no manifest file
+MANIFEST_PY="$SCRIPT_DIR/batch_manifest.py"
+run_step "dry-run-manifest" "Manifest: $TMP/dry_manifest.json" bash "$RUN" --dry-run \
+  --manifest "$TMP/dry_manifest.json" --width 256 --height 160 --length 5 --steps 1
+if [ ! -e "$TMP/dry_manifest.json" ]; then
+  ok "dry-run-manifest: no manifest file was written"
+else
+  bad "dry-run-manifest: wrote $TMP/dry_manifest.json during a dry run"
+fi
+
+# 7c. batch manifest helper and resume preview in --dry-run
+if python3 "$MANIFEST_PY" init "$TMP/resume_manifest.json" 256 160 5 1 1.0 5.0 "blurry" "" \
+     1 "First test prompt" 2 42 7 > "$TMP/manifest_init.txt" 2>&1; then
+  ok "manifest init (1 prompt x 2 seeds, 2 jobs pending)"
+else
+  bad "manifest init failed"
+  sed 's/^/    /' "$TMP/manifest_init.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/resume_manifest.json" 1 2>/dev/null | head -n 1)" = "pending" ]; then
+  ok "manifest status: job 1 starts as pending"
+else
+  bad "manifest status: job 1 is not pending after init"
+fi
+touch "$TMP/fake_job1.mp4"
+if python3 "$MANIFEST_PY" update "$TMP/resume_manifest.json" 1 finished 5 "$TMP/fake_job1.mp4" 12 "$TMP/fake.log" 2> "$TMP/manifest_update.txt"; then
+  mapfile -t MSTAT < <(python3 "$MANIFEST_PY" status "$TMP/resume_manifest.json" 1 2>/dev/null)
+  if [ "${MSTAT[0]:-}" = "finished" ] && [ "${MSTAT[1]:-}" = "5" ] && [ "${MSTAT[2]:-}" = "12" ] && [ "${MSTAT[3]:-}" = "$TMP/fake_job1.mp4" ]; then
+    ok "manifest update: job 1 status, frames, seconds, and MP4 path recorded"
+  else
+    bad "manifest update: unexpected status fields: ${MSTAT[*]:-}"
+  fi
+else
+  bad "manifest update failed"
+  sed 's/^/    /' "$TMP/manifest_update.txt"
+fi
+run_step "dry-run-resume" "Resume: 1 of 2 job(s) already finished would be skipped." bash "$RUN" --dry-run \
+  --manifest "$TMP/resume_manifest.json" --cpu --prompt "First test prompt" --seeds "42,7" \
+  --negative "blurry" --width 256 --height 160 --length 5 --steps 1
+output_has "dry-run-resume" "Finished in manifest; a real run would skip it ($TMP/fake_job1.mp4, 12s)"
+if [ "$(grep -cF 'Finished in manifest' "$TMP/dry-run-resume.txt")" = "1" ]; then
+  ok "dry-run-resume: pending job 2 is not marked as finished"
+else
+  bad "dry-run-resume: expected exactly one finished-in-manifest job"
+  sed 's/^/    /' "$TMP/dry-run-resume.txt"
+fi
+rm -f "$TMP/fake_job1.mp4"
+run_step "dry-run-missing-mp4" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
+  --manifest "$TMP/resume_manifest.json" --cpu --prompt "First test prompt" --seeds "42,7" \
+  --negative "blurry" --width 256 --height 160 --length 5 --steps 1
+if grep -qF "Finished in manifest" "$TMP/dry-run-missing-mp4.txt"; then
+  bad "dry-run-missing-mp4: a finished job was skipped after its MP4 was removed"
+else
+  ok "dry-run-missing-mp4: a finished job with a missing MP4 is not skipped"
 fi
 
 # 8. Bad input fails without a server

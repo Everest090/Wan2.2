@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (24 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (34 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -101,6 +101,26 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seed
 
 `--dry-run` prints the same table as `Batch summary (preview):` first. It shows the prompt, seed, planned frame count, planned MP4 path, and `(planned)` in the Time column.
 
+### Batch manifest and resume
+
+Each real run saves a JSON batch manifest with one row per job: prompt, seed, frames, MP4 path, time, and status (`pending`, `running`, `finished`, or `failed`). The default path is `Wan2.2/run_attempt_artifacts/manifests/batch_<plan hash>.json`, where the hash covers the settings, prompts, and seeds. To pick your own path, add `--manifest PATH`.
+
+```sh
+# first run: runs the jobs and records them in my_batch.json
+bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
+  --preset draft --manifest my_batch.json
+
+# same command again: finished jobs are skipped (their MP4 is still on disk)
+bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
+  --preset draft --manifest my_batch.json
+
+# preview the manifest path and the jobs that would be skipped (writes nothing)
+bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seeds 42,7 \
+  --preset draft --manifest my_batch.json
+```
+
+If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, or a finished job whose MP4 was deleted, runs again. Skipped rows in the final summary say `(skipped)` in the Time column. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
+
 ## On an NVIDIA GPU (24 GB VRAM or more)
 
 The GPU path is untested because no GPU was available in this workspace. On this machine the first command fails as designed with `FAIL mode: --gpu requested but CUDA is not available`.
@@ -165,7 +185,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
 - Both CPU presets ran for real on 2026-12-19: `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). Both also pass `--dry-run`, `--emit-workflow`, and `--self-test`.
-- Not built: a `--ui` option, a batch CSV export, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
+- Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).
 - More detail and saved evidence: `README.md`, `RUN_ON_GPU.md`, and `RUN_ATTEMPT.md`.

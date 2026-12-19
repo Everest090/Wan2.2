@@ -41,6 +41,9 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7,123
 # print the planned jobs without setup, server, or generation
 bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seeds 42,7 --negative "blurry, low quality" --width 256 --height 160 --length 5 --steps 2
 
+# save a JSON batch manifest at a chosen path; a rerun with the same path skips finished jobs
+bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 --preset draft --manifest my_batch.json
+
 # fast self-test: --check plus setup, weight links, and the workflow (no installs, no generation)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
@@ -48,7 +51,7 @@ bash Wan2.2/run_gguf_comfyui.sh --self-test
 bash Wan2.2/test_run_options.sh
 ```
 
-`test_run_options.sh` runs 24 checks in one command: `--check`, `--self-test`, `--emit-workflow` plain, `--emit-workflow --image examples/i2v_input.JPG`, `--emit-workflow` with `--prompt-file`/`--seeds`/`--negative`, `--self-test` with a prompt file/seeds/negative, `--dry-run` on a 2×2 batch plan and its batch summary table preview, bad-input failures (`--seeds 1,x` and a missing prompt file), `--setup-only`, and `cleanup_setup.sh --dry-run` (default port and `--port 8199`). It checks each exit code and key output lines, checks the workflows (10 nodes plain; 11 nodes with `LoadImage` linked to `start_image` and a size from the image; batch prompt/seed/negative text), and checks that no ComfyUI server runs at the end. It writes only to a temp folder. All 24 checks passed on 2026-12-19 on the kept CPU install (`run_attempt_artifacts/test_all_check.txt` and `run_attempt_artifacts/batch_summary_check.txt`).
+`test_run_options.sh` runs 34 checks in one command: `--check`, `--self-test`, `--emit-workflow` plain, `--emit-workflow --image examples/i2v_input.JPG`, `--emit-workflow` with `--prompt-file`/`--seeds`/`--negative`, `--self-test` with a prompt file/seeds/negative, `--dry-run` on a 2×2 batch plan and its batch summary table preview, the batch manifest helper (init, status, update, and dry-run resume preview, including a missing-MP4 case), bad-input failures (`--seeds 1,x` and a missing prompt file), `--setup-only`, and `cleanup_setup.sh --dry-run` (default port and `--port 8199`). It checks each exit code and key output lines, checks the workflows (10 nodes plain; 11 nodes with `LoadImage` linked to `start_image` and a size from the image; batch prompt/seed/negative text), and checks that no ComfyUI server runs at the end. It writes only to a temp folder. All 34 checks passed on 2026-12-19 on the kept CPU install (`run_attempt_artifacts/manifest_check.txt`).
 
 With `--image PATH`, both `--check` and `--self-test` also check that the file exists, is readable, is not empty, and has an image file type. `--self-test` also checks that the workflow has one `LoadImage` node with that file name and that `Wan22ImageToVideoLatent.start_image` is linked to it. Neither mode copies the file or starts a server. A real CPU image-to-video run with `--image` (256×160, 5 frames, 1 step) succeeded on 2026-12-19 (exit 0, 5 frames, MP4). No GPU image-to-video run was made.
 
@@ -203,5 +206,5 @@ If 24 GB VRAM is not enough at 1280×704, lower the load in the script: `WIDTH, 
 - No GPU run was made for `--image`, `--prompt-file`, `--seeds`, `--negative`, `--dry-run`, or `--keep-server`.
 - The 24 GB VRAM target and the 704×480 / 1280×704 settings are recommendations from the official model card, not measured here.
 - Both CPU presets ran for real on 2026-12-19: `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). Both were also checked with `--dry-run`, `--emit-workflow`, and `--self-test`.
-- Not built: a `--ui` option, a batch CSV export, a hash-pinned lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts.
+- Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts.
 - See the "Known limits and out of scope" section in `README.md` and the evidence in `RUN_ATTEMPT.md`.

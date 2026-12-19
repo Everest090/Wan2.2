@@ -8,6 +8,7 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --seeds 42,7,123
+#   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --manifest my_batch.json
 #   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
 #   bash Wan2.2/run_gguf_comfyui.sh --self-test   # fast check: setup, links, workflow
 set -euo pipefail
@@ -49,6 +50,9 @@ SUM_SEED=()
 SUM_FRAMES=()
 SUM_MP4=()
 SUM_TIME=()
+MANIFEST=""          # optional path to the batch manifest JSON (--manifest)
+MANIFEST_PATH=""     # manifest path used for this run
+JOB_NUM=0            # job number for run_one (set by the caller)
 PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
@@ -70,6 +74,12 @@ Usage: run_gguf_comfyui.sh [options]
                        lines that start with # are skipped. Each prompt runs in turn.
   --seeds LIST         Run several seeds in sequence, comma-separated (e.g. 42,7,123).
                        Every seed runs for every prompt. Default: the --seed value.
+  --manifest PATH      Save a JSON batch manifest at PATH with each job's prompt,
+                       seed, frames, MP4 path, time, and status. A job with status
+                       "finished" whose MP4 is still on disk is skipped on a rerun.
+                       Default: run_attempt_artifacts/manifests/batch_<plan hash>.json,
+                       so a rerun of the same plan resumes without this option.
+                       --dry-run only reports the manifest path and would-be skips.
   --image PATH         Start from an image (TI2V). The file is copied to ComfyUI/input
                        at run time; in --check/--self-test it is only validated.
                        If --width and/or --height are not given, that side is taken
@@ -107,6 +117,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1 ;;
     --prompt-file) PROMPT_FILE="$2"; shift ;;
     --seeds) SEEDS="$2"; shift ;;
+    --manifest) MANIFEST="$2"; shift ;;
     --image) IMAGE="$2"; shift ;;
     --width) WIDTH="$2"; WIDTH_SET=1; shift ;;
     --height) HEIGHT="$2"; HEIGHT_SET=1; shift ;;
@@ -354,6 +365,54 @@ print_summary() {
     printf '  %-3s  %-48s  %-6s  %-6s  %-60s  %s\n' \
       "$((i + 1))" "$p" "${SUM_SEED[$i]}" "${SUM_FRAMES[$i]}" "${SUM_MP4[$i]}" "${SUM_TIME[$i]}"
   done
+}
+
+# Manifest helpers: run batch_manifest.py with the current plan as arguments.
+MANIFEST_HELPER="$SCRIPT_DIR/batch_manifest.py"
+build_manifest_args() {
+  MANIFEST_ARGS=("$WIDTH" "$HEIGHT" "$LENGTH" "$STEPS" "$CFG" "$SHIFT" "$NEGATIVE" "$IMAGE_NAME" \
+    "${#PROMPT_LIST[@]}" "${PROMPT_LIST[@]}" "${#SEED_LIST[@]}" "${SEED_LIST[@]}")
+}
+resolve_manifest_path() {
+  build_manifest_args
+  if [ -n "$MANIFEST" ]; then
+    MANIFEST_PATH="$MANIFEST"
+  else
+    local key
+    key="$(python3 "$MANIFEST_HELPER" key "${MANIFEST_ARGS[@]}")" || return 1
+    MANIFEST_PATH="$SCRIPT_DIR/run_attempt_artifacts/manifests/batch_${key}.json"
+  fi
+  return 0
+}
+manifest_init() {
+  build_manifest_args
+  python3 "$MANIFEST_HELPER" init "$MANIFEST_PATH" "${MANIFEST_ARGS[@]}" >/dev/null
+}
+# Return 0 when JOB (for PROMPT text $2 and SEED $3) is finished in the manifest and its
+# recorded MP4 (if any) still exists. Sets JF_FRAMES, JF_MP4, JF_SECONDS, JF_LOG.
+job_finished() {
+  local job="$1" want_prompt="$2" want_seed="$3"
+  JF_FRAMES=""; JF_MP4=""; JF_SECONDS=""; JF_LOG=""
+  [ -f "$MANIFEST_PATH" ] || return 1
+  local lines=()
+  mapfile -t lines < <(python3 "$MANIFEST_HELPER" status "$MANIFEST_PATH" "$job" 2>/dev/null) || return 1
+  [ "${#lines[@]}" -ge 7 ] || return 1
+  [ "${lines[0]}" = "finished" ] || return 1
+  [ "${lines[5]}" = "$want_prompt" ] || return 1
+  [ "${lines[6]}" = "$want_seed" ] || return 1
+  if [ -n "${lines[3]}" ] && [ ! -f "${lines[3]}" ]; then return 1; fi
+  JF_FRAMES="${lines[1]}"; JF_SECONDS="${lines[2]}"; JF_MP4="${lines[3]}"; JF_LOG="${lines[4]}"
+  return 0
+}
+# Add a summary table row for a skipped job (uses JF_* from job_finished).
+record_skipped_row() {
+  local mp4_disp="none"
+  if [ -n "$JF_MP4" ]; then mp4_disp="$JF_MP4"; fi
+  SUM_PROMPT+=("$2")
+  SUM_SEED+=("$3")
+  SUM_FRAMES+=("${JF_FRAMES:-0}")
+  SUM_MP4+=("$mp4_disp")
+  SUM_TIME+=("${JF_SECONDS:-0}s (skipped)")
 }
 
 for tool in python3 git curl; do
@@ -754,6 +813,16 @@ if [ -n "$PRESET" ]; then
   log "Preset: $PRESET (${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} step(s), cfg ${CFG})"
 fi
 
+# Pick the manifest path (does not write anything here).
+if [ ! -f "$MANIFEST_HELPER" ]; then
+  echo "Missing manifest helper: $MANIFEST_HELPER" >&2
+  exit 1
+fi
+if ! resolve_manifest_path; then
+  echo "Cannot build the batch manifest path" >&2
+  exit 1
+fi
+
 # --dry-run stops here: print the plan, then exit. No setup, server, or files.
 if [ "$DRY_RUN" = "1" ]; then
   TOTAL_RUNS=$(( ${#PROMPT_LIST[@]} * ${#SEED_LIST[@]} ))
@@ -763,7 +832,9 @@ if [ "$DRY_RUN" = "1" ]; then
   if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
   log "Negative prompt: ${NEGATIVE:-<empty>}"
   log "Jobs: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
+  log "Manifest: $MANIFEST_PATH"
   PLAN_NUM=0
+  PLAN_SKIPS=0
   for pi in "${!PROMPT_LIST[@]}"; do
     for si in "${!SEED_LIST[@]}"; do
       PLAN_NUM=$((PLAN_NUM + 1))
@@ -774,6 +845,10 @@ if [ "$DRY_RUN" = "1" ]; then
       fi
       log "Job $PLAN_NUM: prompt $((pi + 1)), seed ${SEED_LIST[$si]} -> prefix wan_run/${PLAN_BASE}, MP4 wan2.2_ti2v_5b_${PLAN_BASE}.mp4"
       log "  Prompt: ${PROMPT_LIST[$pi]}"
+      if job_finished "$PLAN_NUM" "${PROMPT_LIST[$pi]}" "${SEED_LIST[$si]}"; then
+        PLAN_SKIPS=$((PLAN_SKIPS + 1))
+        log "  Finished in manifest; a real run would skip it ($JF_MP4, ${JF_SECONDS}s)"
+      fi
       SUM_PROMPT+=("${PROMPT_LIST[$pi]}")
       SUM_SEED+=("${SEED_LIST[$si]}")
       SUM_FRAMES+=("$LENGTH")
@@ -781,9 +856,48 @@ if [ "$DRY_RUN" = "1" ]; then
       SUM_TIME+=("(planned)")
     done
   done
+  if [ "$PLAN_SKIPS" -gt 0 ]; then
+    log "Resume: $PLAN_SKIPS of $TOTAL_RUNS job(s) already finished would be skipped."
+  fi
   print_summary preview
   log "Dry run complete. Nothing was changed."
   exit 0
+fi
+
+# ---------- batch manifest ----------
+# Create or update the manifest before setup. Finished rows that match are kept.
+# --setup-only changes nothing here (no manifest, no generation).
+TOTAL_RUNS=$(( ${#PROMPT_LIST[@]} * ${#SEED_LIST[@]} ))
+if [ "$SETUP_ONLY" != "1" ]; then
+  if ! manifest_init; then
+    echo "Cannot write the batch manifest: $MANIFEST_PATH" >&2
+    exit 1
+  fi
+  log "Manifest: $MANIFEST_PATH"
+
+  # If every job is already finished, skip setup, the server, and generation.
+  PENDING_RUNS=0
+  CHECK_NUM=0
+  for pi in "${!PROMPT_LIST[@]}"; do
+    for si in "${!SEED_LIST[@]}"; do
+      CHECK_NUM=$((CHECK_NUM + 1))
+      job_finished "$CHECK_NUM" "${PROMPT_LIST[$pi]}" "${SEED_LIST[$si]}" || PENDING_RUNS=$((PENDING_RUNS + 1))
+    done
+  done
+  if [ "$PENDING_RUNS" -eq 0 ]; then
+    log "All $TOTAL_RUNS job(s) are already finished in the manifest; skipping setup, server, and generation."
+    RUN_NUM=0
+    for pi in "${!PROMPT_LIST[@]}"; do
+      for si in "${!SEED_LIST[@]}"; do
+        RUN_NUM=$((RUN_NUM + 1))
+        job_finished "$RUN_NUM" "${PROMPT_LIST[$pi]}" "${SEED_LIST[$si]}"
+        log "Skip job $RUN_NUM of $TOTAL_RUNS: already finished ($JF_MP4, ${JF_SECONDS}s)"
+        record_skipped_row "$RUN_NUM" "${PROMPT_LIST[$pi]}" "${SEED_LIST[$si]}"
+      done
+    done
+    print_summary final
+    exit 0
+  fi
 fi
 
 # ---------- 1. weights ----------
@@ -910,13 +1024,15 @@ fi
 # write the frames and the MP4.
 run_one() {
   local prefix="$1"
-  local run_base out_dir mp4 workflow_json frames ffmpeg mp4_disp
+  local run_base out_dir mp4 workflow_json frames ffmpeg mp4_disp elapsed
   local t_start t_end
   t_start="$(date +%s)"
   run_base="$(basename "$prefix")"
   out_dir="$COMFY/output/$(dirname "$prefix")"
   mp4="$SCRIPT_DIR/wan2.2_ti2v_5b_${run_base}.mp4"
   local job_log="$SCRIPT_DIR/run_attempt_artifacts/run_logs/${run_base}.log"
+  python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" running "" "" "" "$job_log" 2>/dev/null \
+    || log "Warning: could not update the manifest for job $JOB_NUM"
   local log_offset=0
   if [ -f "$SERVER_LOG" ]; then log_offset=$(stat -c %s "$SERVER_LOG" 2>/dev/null || echo 0); fi
   log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}, seed ${SEED}"
@@ -970,6 +1086,7 @@ PYEOF
   then
     mkdir -p "$(dirname "$job_log")"
     if [ -f "$SERVER_LOG" ]; then tail -c +$((log_offset + 1)) "$SERVER_LOG" > "$job_log" 2>/dev/null || true; fi
+    python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" failed "" "" "$(( $(date +%s) - t_start ))" "$job_log" 2>/dev/null || true
     echo "Job failed: $prefix" >&2
     if [ -s "$job_log" ]; then
       echo "Server log for this job: $job_log" >&2
@@ -1001,14 +1118,18 @@ PYEOF
     log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $out_dir (files ${run_base}_*.png)"
   fi
 
-  # Record this job for the summary table printed after the run.
+  # Record this job in the manifest and in the summary table printed after the run.
   t_end="$(date +%s)"
-  if [ -f "$mp4" ]; then mp4_disp="$mp4"; else mp4_disp="none"; fi
+  elapsed=$((t_end - t_start))
+  if [ -f "$mp4" ]; then mp4_disp="$mp4"; else mp4_disp=""; fi
+  python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" finished "$frames" "$mp4_disp" "$elapsed" "$job_log" 2>/dev/null \
+    || log "Warning: could not update the manifest for job $JOB_NUM"
+  if [ -n "$mp4_disp" ]; then mp4_disp="$mp4"; else mp4_disp="none"; fi
   SUM_PROMPT+=("$PROMPT")
   SUM_SEED+=("$SEED")
   SUM_FRAMES+=("$frames")
   SUM_MP4+=("$mp4_disp")
-  SUM_TIME+=("$((t_end - t_start))s")
+  SUM_TIME+=("${elapsed}s")
 }
 
 RUN_TS="$(date +%Y%m%d_%H%M%S)"
@@ -1017,7 +1138,13 @@ if [ "$TOTAL_RUNS" -eq 1 ]; then
   # One prompt and one seed: keep the plain run prefix used before.
   PROMPT="${PROMPT_LIST[0]}"
   SEED="${SEED_LIST[0]}"
-  run_one "wan_run/run_${RUN_TS}"
+  JOB_NUM=1
+  if job_finished 1 "$PROMPT" "$SEED"; then
+    log "Skip job 1 of 1: already finished in the manifest ($JF_MP4, ${JF_SECONDS}s)"
+    record_skipped_row 1 "$PROMPT" "$SEED"
+  else
+    run_one "wan_run/run_${RUN_TS}"
+  fi
 else
   log "Batch: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
   RUN_NUM=0
@@ -1026,6 +1153,12 @@ else
       RUN_NUM=$((RUN_NUM + 1))
       PROMPT="${PROMPT_LIST[$pi]}"
       SEED="${SEED_LIST[$si]}"
+      JOB_NUM=$RUN_NUM
+      if job_finished "$RUN_NUM" "$PROMPT" "$SEED"; then
+        log "Skip job $RUN_NUM of $TOTAL_RUNS: already finished in the manifest ($JF_MP4, ${JF_SECONDS}s)"
+        record_skipped_row "$RUN_NUM" "$PROMPT" "$SEED"
+        continue
+      fi
       log "Run $RUN_NUM of $TOTAL_RUNS: prompt $((pi + 1)) of ${#PROMPT_LIST[@]}, seed $SEED"
       log "Prompt: $PROMPT"
       run_one "wan_run/run_${RUN_TS}_p$((pi + 1))_n$((si + 1))_seed${SEED}"

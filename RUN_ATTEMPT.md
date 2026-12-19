@@ -375,7 +375,7 @@ This machine has no GPU: `nvidia-smi` is not present and `torch.cuda.is_availabl
 - **CPU runs are small.** Script runs used 256×160, 5 frames, 1–3 steps; the benchmark added 9-frame and larger rows up to 768×480, 5 frames, 1 step. The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - **The size taken from an image is checked, not run.** `--self-test` and `--emit-workflow` verify the derived size (`examples/i2v_input.JPG` 832×1104 -> 832×1120); the real image run used `--width 256 --height 160`.
 - **CPU presets are run once each.** On 2026-12-19 `--preset standard` (512×320, 5 frames, 1 step, cfg 1.0) ran a real single CPU run (exit 0, 5 frames, MP4, 131 s) and `--preset draft` (256×160, 5 frames, 1 step, cfg 1.0) ran a real 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s, batch summary table). Both also passed `--dry-run`, `--emit-workflow`, and `--self-test`.
-- **Not built (out of scope):** a `--ui` option, a batch CSV export, a hash-pinned package lock file, other GGUF quant files, the official 34.2 GB non-GGUF weights (do not fit the 32 GB disk here), and multi-line prompts (one prompt per line).
+- **Not built (out of scope):** a `--ui` option, a batch CSV export (the batch manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official 34.2 GB non-GGUF weights (do not fit the 32 GB disk here), and multi-line prompts (one prompt per line).
 - **Check and test scripts need the installed setup.** After `cleanup_setup.sh --yes` they report ComfyUI and the setup packages as FAIL until `--setup-only` or a run installs them again.
 - **Weights, `ComfyUI/`, and `.venv` are local only.** They are not in git and do not survive a Freebuff workspace restore (4 GiB checkpoint limit); `EXAMPLES.md` has the rebuild steps.
 
@@ -447,6 +447,22 @@ A first attempt at the real batch hit the 5-minute command limit and was stopped
 
 Saved output: `run_attempt_artifacts/batch_summary_check.txt`.
 
+## Batch manifest and resume (2026-12-19)
+
+`run_gguf_comfyui.sh` now saves a JSON batch manifest with one row per job: prompt, seed, frames, MP4 path, time in seconds, and status (`pending`, `running`, `finished`, or `failed`). `batch_manifest.py` is the small helper that reads and writes it. The default path is `run_attempt_artifacts/manifests/batch_<16-char plan hash>.json`, where the hash covers the settings (width, height, length, steps, cfg, shift, negative, image) and the prompt and seed lists. `--manifest PATH` sets a custom path instead. Generated manifests are ignored by git.
+
+A rerun with the same plan (or the same `--manifest` path) skips a job only when its row says `finished` and its recorded MP4 (if any) still exists on disk. Reset rules in `init`: finished rows that match the same job, prompt, and seed are kept; other states reset to `pending`; if the settings changed, all rows reset. The manifest is updated to `running` when a job starts, `finished` when it ends, and `failed` when it fails. If every job is finished, the script skips setup, the server, and generation. The final summary marks skipped rows `(skipped)` in the Time column. `--dry-run` reports the manifest path and the jobs that would be skipped, and writes no manifest; `--setup-only` writes no manifest either.
+
+Checked on 2026-12-19:
+
+- `--dry-run` for a 2 prompts × 2 seeds plan printed `Manifest: .../run_attempt_artifacts/manifests/batch_9507f5145fcbb678.json` and wrote no file (the manifests folder did not exist after the dry run).
+- `bash Wan2.2/test_run_options.sh`: `34 passed, 0 failed`, `TEST PASSED` (exit 0). Ten new checks cover the manifest helper (init, status, update), the dry-run manifest report, the resume preview (one finished job shown, pending job not shown), and the missing-MP4 case (a finished job is not skipped after its MP4 is removed).
+- Real run: `bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8191 --preset draft --seed 4242 --prompt "A green kite flies over a sunny beach."`. Exit 0, 5 frames, MP4 `wan2.2_ti2v_5b_run_20261219_230159.mp4`, 191 s. The manifest row changed from `pending` to `running` during the job and then to `finished` with `frames: 5`, `mp4` path, `seconds: 191`, and the job log path.
+- Same command again without `--manifest`: exit 0 in 0.36 s wall time. It found the same manifest, printed `All 1 job(s) are already finished in the manifest; skipping setup, server, and generation.`, printed the summary row with `191s (skipped)`, and started no server. `--dry-run` for the same plan printed `Resume: 1 of 1 job(s) already finished would be skipped.`
+- `--setup-only` creates no manifest (found during this check: the first version did create one; fixed by skipping the manifest step in setup-only mode). No ComfyUI server was left running on ports 8188 or 8191.
+
+Saved output: `run_attempt_artifacts/manifest_check.txt`.
+
 ## Evidence on disk (updated 2026-12-19)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -456,6 +472,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `preset_check.txt` — CPU preset checks on 2026-12-19: `--dry-run` for `draft`, `standard`, an override, and a bad name; `--emit-workflow`; `--self-test` for both presets; no server.
 - `batch_summary_check.txt` — batch summary table checks on 2026-12-19: 4-row `--dry-run` preview, `test_run_options.sh` 24/24 summary lines, real 2-job CPU batch with `--preset draft` (`Batch summary:` table with 5 frames, MP4 paths, and 131 s / 70 s times), and no server after the runs.
 - `standard_preset_run_20261219.txt` — weight check, `--check`, and the real single CPU run with `--preset standard` on 2026-12-19 (exit 0, 5 frames, MP4, single-row summary table, 131 s), and no server after the run.
+- `manifest_check.txt` — batch manifest and resume checks on 2026-12-19: dry-run preview with a finished job, `test_run_options.sh` 34/34 manifest lines, real CPU run 1 with its manifest JSON, the automatic rerun skip (0.36 s, no server), and no server after the runs.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
@@ -486,6 +503,8 @@ Items marked "local only" are on disk in this workspace but are not in the pushe
 - `Wan2.2/wan2.2_ti2v_5b_run_20261219_044727_p1_n1_seed42.mp4`, `..._p1_n2_seed7.mp4`, `..._p2_n1_seed42.mp4`, `..._p2_n2_seed7.mp4` — local only (ignored by `.gitignore`); the four MP4s from the real CPU batch run (2 prompts × 2 seeds, 5 frames each, 256×160)
 - `Wan2.2/wan2.2_ti2v_5b_run_20261219_120059_p1_n1_seed42.mp4`, `..._p2_n1_seed42.mp4` — local only (ignored by `.gitignore`); the two MP4s from the real 2-job CPU batch with `--preset draft` (5 frames each, 256×160)
 - `Wan2.2/wan2.2_ti2v_5b_run_20261219_224755.mp4` — local only (ignored by `.gitignore`); the MP4 from the real CPU run with `--preset standard` (5 frames, 512×320)
+- `Wan2.2/wan2.2_ti2v_5b_run_20261219_230159.mp4` — local only (ignored by `.gitignore`); the MP4 from the real CPU run that tested the batch manifest and resume (5 frames, 256×160)
+- `Wan2.2/run_attempt_artifacts/manifests/` — local only (ignored by `.gitignore`); default batch manifest folder written by `run_gguf_comfyui.sh`
 - `Wan2.2/run_attempt_artifacts/run_logs/` — local only (ignored by `*.log`); per-job server logs from the batch run (one file per job, only that job's log lines)
 - `Wan2.2/bench_cpu.py` — reruns the five CPU benchmark rows and saves each raw server log as `run_attempt_artifacts/bench_cpu_<n>_<label>.txt`
 - `Wan2.2/test_run_options.sh` — one command that checks the script options (`--check`, `--self-test`, `--emit-workflow` with and without `--image`, `--setup-only`, `cleanup_setup.sh --dry-run`) without a server or a generation
