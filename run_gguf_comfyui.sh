@@ -6,6 +6,8 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
+#   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
+#   bash Wan2.2/run_gguf_comfyui.sh --self-test   # fast check: setup, links, workflow
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # .../Wan2.2
@@ -28,6 +30,7 @@ PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
 CHECK=0
+SELF_TEST=0
 
 usage() {
   cat <<'EOF'
@@ -45,6 +48,8 @@ Usage: run_gguf_comfyui.sh [options]
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --check              Verify weights, packages, and CPU/GPU mode, then exit
+  --self-test          Run --check plus setup, weight links, and workflow checks, then exit
+                       (no installs, no server, no generation)
   -h, --help           Show this help
 EOF
 }
@@ -65,6 +70,7 @@ while [ $# -gt 0 ]; do
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
     --check) CHECK=1 ;;
+    --self-test) SELF_TEST=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 2 ;;
   esac
@@ -73,14 +79,48 @@ done
 
 log() { echo "[wan-run] $*"; }
 
+# Build the workflow JSON. Used by --self-test and by the real run.
+emit_workflow() {
+  local prefix="${1:-selftest}"
+  WAN_PROMPT="$PROMPT" WAN_WIDTH="$WIDTH" WAN_HEIGHT="$HEIGHT" WAN_LENGTH="$LENGTH" \
+  WAN_STEPS="$STEPS" WAN_CFG="$CFG" WAN_SHIFT="$SHIFT" WAN_SEED="$SEED" \
+  WAN_PREFIX="$prefix" python3 - <<'PYEOF'
+import json, os
+
+e = os.environ
+prompt = {
+    "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "Wan2.2-TI2V-5B-Q4_K_M.gguf"}},
+    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan"}},
+    "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}},
+    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": e["WAN_PROMPT"], "clip": ["2", 0]}},
+    "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
+    "6": {"class_type": "Wan22ImageToVideoLatent", "inputs": {
+        "vae": ["3", 0], "width": int(e["WAN_WIDTH"]), "height": int(e["WAN_HEIGHT"]),
+        "length": int(e["WAN_LENGTH"]), "batch_size": 1}},
+    "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": float(e["WAN_SHIFT"])}},
+    "8": {"class_type": "KSampler", "inputs": {
+        "model": ["7", 0], "seed": int(e["WAN_SEED"]), "steps": int(e["WAN_STEPS"]),
+        "cfg": float(e["WAN_CFG"]), "sampler_name": "euler", "scheduler": "simple",
+        "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0], "denoise": 1.0}},
+    "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}},
+    "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": e["WAN_PREFIX"]}},
+}
+print(json.dumps(prompt))
+PYEOF
+}
+
 for tool in python3 git curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 
-# ---------- check mode: verify only, change nothing ----------
-if [ "$CHECK" = "1" ]; then
+# ---------- check / self-test mode: verify only, change nothing ----------
+if [ "$CHECK" = "1" ] || [ "$SELF_TEST" = "1" ]; then
   FAIL=0
-  log "Check mode: verifying weights, packages, and mode (no installs, no server, no generation)."
+  if [ "$SELF_TEST" = "1" ]; then
+    log "Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation)."
+  else
+    log "Check mode: verifying weights, packages, and mode (no installs, no server, no generation)."
+  fi
 
   # weights against manifest.json
   if [ -f "$WEIGHTS_DIR/manifest.json" ]; then
@@ -163,6 +203,113 @@ PYEOF
     FAIL=1
   else
     log "OK   mode: CPU (no usable NVIDIA GPU detected)"
+  fi
+
+  # self-test extras: setup marker, weight links, and workflow
+  if [ "$SELF_TEST" = "1" ]; then
+    if [ -f "$MARKER" ] && [ -d "$COMFY/.git" ] && [ -d "$COMFY/custom_nodes/ComfyUI-GGUF" ]; then
+      log "OK   setup: setup marker present and ComfyUI + ComfyUI-GGUF installed"
+    else
+      echo "FAIL setup: setup incomplete (marker, ComfyUI, or ComfyUI-GGUF missing; run without --self-test to install)"
+      FAIL=1
+    fi
+
+    if [ -d "$COMFY/models" ]; then
+      python3 - "$WEIGHTS_DIR" "$COMFY" <<'PYEOF' || FAIL=1
+import os, sys
+weights, comfy = sys.argv[1], sys.argv[2]
+links = [
+    ("diffusion_models", "Wan2.2-TI2V-5B-Q4_K_M.gguf"),
+    ("text_encoders", "umt5_xxl_fp8_e4m3fn_scaled.safetensors"),
+    ("vae", "wan2.2_vae.safetensors"),
+]
+bad = 0
+for folder, name in links:
+    link = os.path.join(comfy, "models", folder, name)
+    target = os.path.realpath(os.path.join(weights, folder, name))
+    if not os.path.islink(link) and not os.path.isfile(link):
+        print(f"FAIL link: {folder}/{name} missing in ComfyUI models"); bad += 1; continue
+    if not os.path.exists(link):
+        print(f"FAIL link: {folder}/{name} points to a missing file"); bad += 1; continue
+    if os.path.realpath(link) != target:
+        print(f"FAIL link: {folder}/{name} points to {os.path.realpath(link)}, expected {target}"); bad += 1; continue
+    print(f"OK   link: {folder}/{name} -> weights")
+sys.exit(1 if bad else 0)
+PYEOF
+    else
+      echo "FAIL link: $COMFY/models not found (run without --self-test to install and link)"
+      FAIL=1
+    fi
+
+    if ! command -v python3 >/dev/null 2>&1; then
+      FAIL=1
+    else
+      WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" python3 - <<'PYEOF' || FAIL=1
+import json, os, sys
+
+wf = json.loads(os.environ["WAN_WORKFLOW"])
+comfy = os.environ["COMFY"]
+bad = 0
+
+# 1. sizes: width and height multiples of 32, length 4n+1, positive steps/cfg
+for node in wf.values():
+    if node["class_type"] == "Wan22ImageToVideoLatent":
+        w, h, n = node["inputs"]["width"], node["inputs"]["height"], node["inputs"]["length"]
+        if w % 32 or h % 32:
+            print(f"FAIL workflow: size {w}x{h} is not a multiple of 32"); bad += 1
+        if (n - 1) % 4:
+            print(f"FAIL workflow: length {n} is not 4n+1"); bad += 1
+    if node["class_type"] == "KSampler":
+        if node["inputs"]["steps"] < 1:
+            print(f"FAIL workflow: steps {node['inputs']['steps']} is below 1"); bad += 1
+        if node["inputs"]["cfg"] <= 0:
+            print(f"FAIL workflow: cfg {node['inputs']['cfg']} is not positive"); bad += 1
+
+# 2. every input link points to a node that exists
+for cid, node in wf.items():
+    for key, val in node["inputs"].items():
+        if isinstance(val, list) and len(val) == 2 and isinstance(val[0], str):
+            if val[0] not in wf:
+                print(f"FAIL workflow: node {cid}.{key} points to missing node {val[0]}"); bad += 1
+
+# 3. every node class is defined or registered somewhere in ComfyUI / custom_nodes
+chunks = []
+for root, dirs, files in os.walk(comfy):
+    dirs[:] = [d for d in dirs if d not in (".git", "output", "temp", "models", "venv", ".venv", "__pycache__")]
+    for fn in files:
+        if fn.endswith(".py"):
+            try:
+                with open(os.path.join(root, fn), encoding="utf-8", errors="ignore") as f:
+                    chunks.append(f.read())
+            except OSError:
+                pass
+source = "\n".join(chunks)
+for cid, node in wf.items():
+    ct = node["class_type"]
+    if ct in source:
+        print(f"OK   workflow: node {cid} {ct}")
+    else:
+        print(f"FAIL workflow: node {cid} class {ct} not found in ComfyUI source"); bad += 1
+
+# 4. the file names the loaders ask for exist through the linked model folders
+for ct, field, folder in [("UnetLoaderGGUF", "unet_name", "diffusion_models"),
+                          ("CLIPLoader", "clip_name", "text_encoders"),
+                          ("VAELoader", "vae_name", "vae")]:
+    names = [n["inputs"].get(field) for n in wf.values() if n["class_type"] == ct]
+    if not names:
+        print(f"FAIL workflow: no {ct} node using {field}"); bad += 1
+        continue
+    for name in names:
+        p = os.path.join(comfy, "models", folder, name)
+        if os.path.exists(p):
+            print(f"OK   workflow: {ct} finds models/{folder}/{name}")
+        else:
+            print(f"FAIL workflow: {ct} asks for models/{folder}/{name}, file not found"); bad += 1
+
+print(f"OK   workflow: {len(wf)} nodes validated" if not bad else f"FAIL workflow: {bad} problem(s)")
+sys.exit(1 if bad else 0)
+PYEOF
+    fi
   fi
 
   if [ "$FAIL" = "0" ]; then
@@ -272,29 +419,12 @@ fi
 RUN_PREFIX="wan_run/run_$(date +%Y%m%d_%H%M%S)"
 log "Submitting: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}"
 
-WAN_SERVER="http://127.0.0.1:$PORT" WAN_PROMPT="$PROMPT" WAN_WIDTH="$WIDTH" WAN_HEIGHT="$HEIGHT" \
-WAN_LENGTH="$LENGTH" WAN_STEPS="$STEPS" WAN_CFG="$CFG" WAN_SHIFT="$SHIFT" WAN_SEED="$SEED" \
-WAN_PREFIX="$RUN_PREFIX" python - <<'PYEOF'
+WORKFLOW_JSON="$(emit_workflow "$RUN_PREFIX")"
+WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$WORKFLOW_JSON" python - <<'PYEOF'
 import json, os, sys, time, urllib.error, urllib.request, uuid
 
 e = os.environ
-prompt = {
-    "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": "Wan2.2-TI2V-5B-Q4_K_M.gguf"}},
-    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan"}},
-    "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}},
-    "4": {"class_type": "CLIPTextEncode", "inputs": {"text": e["WAN_PROMPT"], "clip": ["2", 0]}},
-    "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["2", 0]}},
-    "6": {"class_type": "Wan22ImageToVideoLatent", "inputs": {
-        "vae": ["3", 0], "width": int(e["WAN_WIDTH"]), "height": int(e["WAN_HEIGHT"]),
-        "length": int(e["WAN_LENGTH"]), "batch_size": 1}},
-    "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": float(e["WAN_SHIFT"])}},
-    "8": {"class_type": "KSampler", "inputs": {
-        "model": ["7", 0], "seed": int(e["WAN_SEED"]), "steps": int(e["WAN_STEPS"]),
-        "cfg": float(e["WAN_CFG"]), "sampler_name": "euler", "scheduler": "simple",
-        "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0], "denoise": 1.0}},
-    "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}},
-    "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": e["WAN_PREFIX"]}},
-}
+prompt = json.loads(e["WAN_WORKFLOW"])
 server = e["WAN_SERVER"]
 body = json.dumps({"prompt": prompt, "client_id": str(uuid.uuid4())}).encode()
 req = urllib.request.Request(f"{server}/prompt", data=body, headers={"Content-Type": "application/json"})

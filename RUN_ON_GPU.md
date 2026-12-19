@@ -19,7 +19,18 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --step
 
 # verify weights, packages, ComfyUI, and CPU/GPU mode only (no installs, no generation)
 bash Wan2.2/run_gguf_comfyui.sh --check
+
+# fast self-test: --check plus setup, weight links, and the workflow (no installs, no generation)
+bash Wan2.2/run_gguf_comfyui.sh --self-test
 ```
+
+The `--self-test` mode is a fast pre-flight check for a machine that is already set up. It runs every `--check` test, then also checks:
+- the setup marker, the ComfyUI checkout, and the ComfyUI-GGUF node are present;
+- the three weight links in `ComfyUI/models/` point at the right files in `Wan2.2-TI2V-5B-GGUF/`;
+- the workflow JSON is valid: sizes are a multiple of 32, the frame count is 4n+1, steps and cfg are positive, every link points to an existing node, and every node class exists in the ComfyUI source;
+- the model file names in the loaders exist through the linked folders.
+
+It starts no server and runs no generation, so it finishes in seconds. It does not prove that a generation works; use a small `--cpu` run for that. In a cleaned state (no ComfyUI or removed packages), it reports those as FAIL until the script sets them up.
 
 Run `bash Wan2.2/run_gguf_comfyui.sh --help` for all options. Only CPU mode was tested. On this machine `bash Wan2.2/run_gguf_comfyui.sh --check --gpu` reports `FAIL mode: --gpu requested but CUDA is not available` and the check fails, as designed. In the current cleaned state it also reports the removed setup (`cv2`, `gguf`, `sentencepiece`, ComfyUI, ComfyUI-GGUF) as FAIL until the script is run again. The GPU branch of the script was not run. The manual steps below remain for reference.
 
