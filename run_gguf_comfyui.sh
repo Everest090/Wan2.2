@@ -344,6 +344,12 @@ fi
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
 
+# Fix the decord 0.6.0 wheel metadata so `pip check` exits 0 (safe to run again).
+if [ -f "$SCRIPT_DIR/fix_decord_metadata.py" ]; then
+  DECORD_FIX="$(python "$SCRIPT_DIR/fix_decord_metadata.py" 2>/dev/null || true)"
+  if [ -n "$DECORD_FIX" ]; then log "$DECORD_FIX"; fi
+fi
+
 # ---------- 3. ComfyUI + packages ----------
 if [ ! -f "$MARKER" ] || [ "$FORCE_SETUP" = "1" ]; then
   log "Installing Python packages and ComfyUI (first run only) ..."
