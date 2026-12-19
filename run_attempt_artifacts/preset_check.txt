@@ -1,0 +1,138 @@
+CPU preset checks - 2026-12-19 (UTC)
+No server was started. Commands ran from the workspace root.
+
+=== --dry-run --cpu --preset draft (RC=0) ===
+[wan-run] Preset: draft (256x160, 5 frames, 1 step(s), cfg 1.0)
+[wan-run] Dry run: no setup, no server, no generation, no file changes.
+[wan-run] Settings: 256x160, 5 frames, 1 steps, cfg 1.0, shift 5.0, port 8188
+[wan-run] Negative prompt: <empty>
+[wan-run] Jobs: 1 prompt(s) x 1 seed(s) = 1 run(s)
+[wan-run] Job 1: prompt 1, seed 42 -> prefix wan_run/run_20261219_112132, MP4 wan2.2_ti2v_5b_run_20261219_112132.mp4
+[wan-run]   Prompt: Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage.
+[wan-run] Dry run complete. Nothing was changed.
+
+=== --dry-run --cpu --preset standard (RC=0) ===
+[wan-run] Preset: standard (512x320, 5 frames, 1 step(s), cfg 1.0)
+[wan-run] Dry run: no setup, no server, no generation, no file changes.
+[wan-run] Settings: 512x320, 5 frames, 1 steps, cfg 1.0, shift 5.0, port 8188
+[wan-run] Negative prompt: <empty>
+[wan-run] Jobs: 1 prompt(s) x 1 seed(s) = 1 run(s)
+[wan-run] Job 1: prompt 1, seed 42 -> prefix wan_run/run_20261219_112132, MP4 wan2.2_ti2v_5b_run_20261219_112132.mp4
+[wan-run]   Prompt: Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage.
+[wan-run] Dry run complete. Nothing was changed.
+
+=== --dry-run --cpu --preset standard --width 768 --steps 3 --cfg 5.0 (RC=0) ===
+[wan-run] Preset: standard (768x320, 5 frames, 3 step(s), cfg 5.0)
+[wan-run] Dry run: no setup, no server, no generation, no file changes.
+[wan-run] Settings: 768x320, 5 frames, 3 steps, cfg 5.0, shift 5.0, port 8188
+[wan-run] Negative prompt: <empty>
+[wan-run] Jobs: 1 prompt(s) x 1 seed(s) = 1 run(s)
+[wan-run] Job 1: prompt 1, seed 42 -> prefix wan_run/run_20261219_112132, MP4 wan2.2_ti2v_5b_run_20261219_112132.mp4
+[wan-run]   Prompt: Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage.
+[wan-run] Dry run complete. Nothing was changed.
+
+=== --dry-run --preset turbo (RC=2) ===
+Unknown --preset value: 'turbo' (use draft or standard)
+
+=== --emit-workflow preset_wf --preset draft (RC=0) ===
+Workflow: width 256, height 160, length 5, steps 1, cfg 1.0.
+
+=== --self-test --preset draft (RC=0; 105.9 s, cold disk cache) ===
+[wan-run] Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation).
+[wan-run] OK   preset: draft (256x160, 5 frames, 1 step(s), cfg 1.0)
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] OK   setup: setup marker present and ComfyUI + ComfyUI-GGUF installed
+OK   link: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf -> weights
+OK   link: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors -> weights
+OK   link: vae/wan2.2_vae.safetensors -> weights
+OK   workflow: node 1 UnetLoaderGGUF
+OK   workflow: node 2 CLIPLoader
+OK   workflow: node 3 VAELoader
+OK   workflow: node 4 CLIPTextEncode
+OK   workflow: node 5 CLIPTextEncode
+OK   workflow: node 6 Wan22ImageToVideoLatent
+OK   workflow: node 7 ModelSamplingSD3
+OK   workflow: node 8 KSampler
+OK   workflow: node 9 VAEDecode
+OK   workflow: node 10 SaveImage
+OK   workflow: UnetLoaderGGUF finds models/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf
+OK   workflow: CLIPLoader finds models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
+OK   workflow: VAELoader finds models/vae/wan2.2_vae.safetensors
+OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
+OK   workflow: settings match the selected values (256x160, 5 frames, 1 step(s), cfg 1.0)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+
+=== --self-test --preset standard (RC=0; 11.2 s, warm disk cache) ===
+[wan-run] Self-test: verifying weights, packages, mode, setup, weight links, and workflow (no installs, no server, no generation).
+[wan-run] OK   preset: standard (512x320, 5 frames, 1 step(s), cfg 1.0)
+OK   weights: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf (3.43 GB)
+OK   weights: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors (6.74 GB)
+OK   weights: vae/wan2.2_vae.safetensors (1.41 GB)
+OK   weights: tokenizer/spiece.model (0.00 GB)
+OK   weights: tokenizer/tokenizer.json (0.02 GB)
+OK   weights: tokenizer/tokenizer_config.json (0.00 GB)
+OK   weights: tokenizer/special_tokens_map.json (0.00 GB)
+OK   weights total: 11.60 GB, 7 files
+OK   package: torch 2.16.0+cu132
+OK   package: torchvision 0.29.2+cu132
+OK   package: torchaudio 2.11.1+cu132
+OK   package: transformers 4.51.3
+OK   package: tokenizers 0.21.4
+OK   package: safetensors 0.8.0
+OK   package: numpy 1.26.4
+OK   package: cv2 4.11.0
+OK   package: gguf 
+OK   package: sentencepiece 0.2.3
+OK   package: imageio_ffmpeg 0.8.2
+[wan-run] OK   pip check: No broken requirements found.
+[wan-run] OK   ComfyUI: /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI
+[wan-run] OK   ComfyUI-GGUF node present
+[wan-run] OK   mode: CPU (no usable NVIDIA GPU detected)
+[wan-run] OK   setup: setup marker present and ComfyUI + ComfyUI-GGUF installed
+OK   link: diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf -> weights
+OK   link: text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors -> weights
+OK   link: vae/wan2.2_vae.safetensors -> weights
+OK   workflow: node 1 UnetLoaderGGUF
+OK   workflow: node 2 CLIPLoader
+OK   workflow: node 3 VAELoader
+OK   workflow: node 4 CLIPTextEncode
+OK   workflow: node 5 CLIPTextEncode
+OK   workflow: node 6 Wan22ImageToVideoLatent
+OK   workflow: node 7 ModelSamplingSD3
+OK   workflow: node 8 KSampler
+OK   workflow: node 9 VAEDecode
+OK   workflow: node 10 SaveImage
+OK   workflow: UnetLoaderGGUF finds models/diffusion_models/Wan2.2-TI2V-5B-Q4_K_M.gguf
+OK   workflow: CLIPLoader finds models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
+OK   workflow: VAELoader finds models/vae/wan2.2_vae.safetensors
+OK   workflow: prompt, negative prompt, and seed match the selected values (seed 42)
+OK   workflow: settings match the selected values (512x320, 5 frames, 1 step(s), cfg 1.0)
+OK   workflow: 10 nodes validated
+[wan-run] CHECK PASSED
+
+=== Process and port check after the tests ===
+Python ComfyUI server processes: 0
+port 8188 HTTP: 000

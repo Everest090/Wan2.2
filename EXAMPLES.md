@@ -5,13 +5,13 @@ Short copy-paste commands for the GGUF + ComfyUI path in this fork. Run them fro
 ## Check the install
 
 ```sh
-# verify weights, packages, ComfyUI, pip check, and CPU/GPU mode (about 18 s here, mostly weight hashing)
+# verify weights, packages, ComfyUI, pip check, and CPU/GPU mode (about 10-20 s when cached; mostly weight hashing)
 bash Wan2.2/run_gguf_comfyui.sh --check
 
-# also check the setup marker, weight links, and the workflow (about 20 s here, mostly weight hashing)
+# also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check every script option in one command (22 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (22 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -25,6 +25,31 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu \
 
 Prints the size, settings, and planned job lines, then exits. No setup, no server, no generation.
 
+## CPU presets
+
+These presets use the settings from measured benchmark rows. Both use cfg 1.0 (one pass per step), like the benchmark. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
+
+| Preset | Size | Frames | Steps | cfg | Measured row |
+|---|---|---|---|---|---|
+| `draft` | 256×160 | 5 | 1 | 1.0 | 156–221 s cold |
+| `standard` | 512×320 | 5 | 1 | 1.0 | 88–98 s warm |
+
+A preset sets width and height, so it takes priority over the size from `--image`. Pass `--width` or `--height` to change one side.
+
+```sh
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset standard
+
+# inspect or verify without a server
+bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset draft
+bash Wan2.2/run_gguf_comfyui.sh --self-test --preset standard
+
+# explicit options override the preset
+bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset standard --width 768 --steps 3 --cfg 5.0
+```
+
+A bad preset name exits 2 with `Unknown --preset value`. `--self-test` checks that the workflow has the preset size, frame count, steps, and cfg.
+
 ## Small CPU run
 
 On this 4 vCPU, 16 GB RAM VM: a cold single run (256×160, 5 frames, 1 step) took 150.40 s of prompt time at closeout (about 3 minutes including server start), and a warm job on a reused server took 97.96 s. Step time at 256×160 was 29–63 s in the 2026-12-19 benchmark, depending on load on this shared VM.
@@ -34,6 +59,8 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu \
   --prompt "A red ball bounces on a wooden table." \
   --width 256 --height 160 --length 5 --steps 1
 ```
+
+On CPU with the default cfg 5.0, this is slower than `--preset draft` (cfg 1.0).
 
 Frames go to `ComfyUI/output/wan_run/`. The MP4 is written next to the script as `wan2.2_ti2v_5b_run_<time>.mp4`. Each job also saves its own ComfyUI server log to `run_attempt_artifacts/run_logs/<run name>.log` (ignored by git).
 
@@ -129,7 +156,8 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
-- Not built: CPU presets, a `--ui` option, a batch summary table or CSV, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
+- The CPU presets are verified with `--dry-run`, `--emit-workflow`, and `--self-test` only. Their settings match measured benchmark rows, but no new generation was run with `--preset`.
+- Not built: a `--ui` option, a batch summary table or CSV, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).
 - More detail and saved evidence: `README.md`, `RUN_ON_GPU.md`, and `RUN_ATTEMPT.md`.

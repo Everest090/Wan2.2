@@ -6,6 +6,7 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --prompt "A red ball bouncing on a table"
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
+#   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --seeds 42,7,123
 #   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
 #   bash Wan2.2/run_gguf_comfyui.sh --self-test   # fast check: setup, links, workflow
@@ -19,6 +20,7 @@ COMFY="$WORKSPACE/ComfyUI"
 MARKER="$VENV/.wan_comfyui_ready"
 
 MODE="auto"          # auto | cpu | gpu
+PRESET=""            # optional CPU preset: draft | standard
 PROMPT="Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage."
 IMAGE=""             # optional start image for TI2V (copied to ComfyUI/input)
 IMAGE_NAME=""
@@ -29,8 +31,11 @@ HEIGHT_SET=0        # 1 when --height was given on the command line
 IMG_W=0             # pixel size of the start image (read when --image is used)
 IMG_H=0
 LENGTH=121
+LENGTH_SET=0        # 1 when --length was given on the command line
 STEPS=50
+STEPS_SET=0         # 1 when --steps was given on the command line
 CFG=5.0
+CFG_SET=0           # 1 when --cfg was given on the command line
 SHIFT=5.0
 SEED=42
 NEGATIVE=""          # optional negative prompt (node 5); empty by default
@@ -51,6 +56,9 @@ usage() {
   cat <<'EOF'
 Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
+  --preset NAME        CPU preset: draft (256x160, 5 frames, 1 step, cfg 1.0) or
+                       standard (512x320, 5 frames, 1 step, cfg 1.0). Explicit
+                       --width/--height/--length/--steps/--cfg values override it.
   --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
   --negative TEXT      Negative prompt (default: empty)
   --prompt-file PATH   Read prompts from PATH: one prompt per line. Blank lines and
@@ -87,6 +95,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --cpu) MODE="cpu" ;;
     --gpu) MODE="gpu" ;;
+    --preset) PRESET="$2"; shift ;;
     --prompt) PROMPT="$2"; shift ;;
     --negative) NEGATIVE="$2"; shift ;;
     --dry-run) DRY_RUN=1 ;;
@@ -95,9 +104,9 @@ while [ $# -gt 0 ]; do
     --image) IMAGE="$2"; shift ;;
     --width) WIDTH="$2"; WIDTH_SET=1; shift ;;
     --height) HEIGHT="$2"; HEIGHT_SET=1; shift ;;
-    --length) LENGTH="$2"; shift ;;
-    --steps) STEPS="$2"; shift ;;
-    --cfg) CFG="$2"; shift ;;
+    --length) LENGTH="$2"; LENGTH_SET=1; shift ;;
+    --steps) STEPS="$2"; STEPS_SET=1; shift ;;
+    --cfg) CFG="$2"; CFG_SET=1; shift ;;
     --shift) SHIFT="$2"; shift ;;
     --seed) SEED="$2"; shift ;;
     --port) PORT="$2"; shift ;;
@@ -112,6 +121,20 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# Apply a preset only to settings that were not given explicitly on the command line.
+if [ -n "$PRESET" ]; then
+  case "$PRESET" in
+    draft)    P_W=256; P_H=160; P_L=5; P_S=1; P_C=1.0 ;;
+    standard) P_W=512; P_H=320; P_L=5; P_S=1; P_C=1.0 ;;
+    *) echo "Unknown --preset value: '$PRESET' (use draft or standard)" >&2; exit 2 ;;
+  esac
+  if [ "$WIDTH_SET" = "0" ]; then WIDTH="$P_W"; WIDTH_SET=1; fi
+  if [ "$HEIGHT_SET" = "0" ]; then HEIGHT="$P_H"; HEIGHT_SET=1; fi
+  if [ "$LENGTH_SET" = "0" ]; then LENGTH="$P_L"; fi
+  if [ "$STEPS_SET" = "0" ]; then STEPS="$P_S"; fi
+  if [ "$CFG_SET" = "0" ]; then CFG="$P_C"; fi
+fi
 
 if [ -n "$IMAGE" ]; then
   IMAGE_NAME="$(basename "$IMAGE")"
@@ -356,6 +379,9 @@ if [ "$CHECK" = "1" ] || [ "$SELF_TEST" = "1" ]; then
       FAIL=1
     fi
   fi
+  if [ -n "$PRESET" ]; then
+    log "OK   preset: $PRESET (${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} step(s), cfg ${CFG})"
+  fi
 
   # weights against manifest.json
   if [ -f "$WEIGHTS_DIR/manifest.json" ]; then
@@ -517,7 +543,9 @@ PYEOF
       if [ "${#PROMPT_LIST[@]}" -gt 0 ]; then PROMPT="${PROMPT_LIST[0]}"; fi
       if [ "${#SEED_LIST[@]}" -gt 0 ]; then SEED="${SEED_LIST[0]}"; fi
       WAN_WORKFLOW="$(emit_workflow)" COMFY="$COMFY" WAN_IMAGE_PATH="$IMAGE" \
-      WAN_EXPECT_PROMPT="$PROMPT" WAN_EXPECT_NEGATIVE="$NEGATIVE" WAN_EXPECT_SEED="$SEED" python3 - <<'PYEOF' || FAIL=1
+      WAN_EXPECT_PROMPT="$PROMPT" WAN_EXPECT_NEGATIVE="$NEGATIVE" WAN_EXPECT_SEED="$SEED" \
+      WAN_EXPECT_WIDTH="$WIDTH" WAN_EXPECT_HEIGHT="$HEIGHT" WAN_EXPECT_LENGTH="$LENGTH" \
+      WAN_EXPECT_STEPS="$STEPS" WAN_EXPECT_CFG="$CFG" python3 - <<'PYEOF' || FAIL=1
 import json, os, sys
 
 wf = json.loads(os.environ["WAN_WORKFLOW"])
@@ -623,6 +651,27 @@ for n in wf.values():
         if pos == want_prompt and neg == want_negative and n["inputs"].get("seed") == want_seed:
             print(f"OK   workflow: prompt, negative prompt, and seed match the selected values (seed {want_seed})")
 
+# 6. latent size/frame count and sampler steps/cfg match the selected values
+want_w = int(os.environ["WAN_EXPECT_WIDTH"])
+want_h = int(os.environ["WAN_EXPECT_HEIGHT"])
+want_l = int(os.environ["WAN_EXPECT_LENGTH"])
+want_s = int(os.environ["WAN_EXPECT_STEPS"])
+want_c = float(os.environ["WAN_EXPECT_CFG"])
+settings_ok = True
+for cid, node in wf.items():
+    if node["class_type"] == "Wan22ImageToVideoLatent":
+        got = (node["inputs"]["width"], node["inputs"]["height"], node["inputs"]["length"])
+        if got != (want_w, want_h, want_l):
+            print(f"FAIL workflow: node {cid} is {got[0]}x{got[1]}, {got[2]} frames; expected {want_w}x{want_h}, {want_l} frames")
+            bad += 1; settings_ok = False
+    if node["class_type"] == "KSampler":
+        got_s, got_c = node["inputs"]["steps"], float(node["inputs"]["cfg"])
+        if got_s != want_s or abs(got_c - want_c) > 1e-9:
+            print(f"FAIL workflow: node {cid} has {got_s} steps, cfg {got_c}; expected {want_s} steps, cfg {want_c}")
+            bad += 1; settings_ok = False
+if settings_ok:
+    print(f"OK   workflow: settings match the selected values ({want_w}x{want_h}, {want_l} frames, {want_s} step(s), cfg {want_c})")
+
 print(f"OK   workflow: {len(wf)} nodes validated" if not bad else f"FAIL workflow: {bad} problem(s)")
 sys.exit(1 if bad else 0)
 PYEOF
@@ -667,6 +716,10 @@ if ! load_prompts; then exit 1; fi
 if ! load_seeds; then exit 1; fi
 if [ -n "$PROMPT_FILE" ]; then log "Prompt file: $PROMPT_FILE (${#PROMPT_LIST[@]} prompt(s))"; fi
 if [ -n "$SEEDS" ]; then log "Seeds: ${SEED_LIST[*]} (${#SEED_LIST[@]})"; fi
+
+if [ -n "$PRESET" ]; then
+  log "Preset: $PRESET (${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} step(s), cfg ${CFG})"
+fi
 
 # --dry-run stops here: print the plan, then exit. No setup, server, or files.
 if [ "$DRY_RUN" = "1" ]; then
