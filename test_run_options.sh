@@ -2,7 +2,8 @@
 # End-to-end option check for run_gguf_comfyui.sh and cleanup_setup.sh.
 # Runs: --check, --self-test, --emit-workflow (plain, with --image, with a prompt file,
 # seeds, and negative prompt), --self-test with a prompt file/seeds/negative,
-# --dry-run, --setup-only, cleanup_setup.sh --dry-run, and bad-input failures.
+# --dry-run (with the batch summary table preview), --setup-only,
+# cleanup_setup.sh --dry-run, and bad-input failures.
 # Starts no server and runs no generation. Writes only to a temp folder.
 # Usage: bash test_run_options.sh   (from the repo root or from Wan2.2/)
 set -uo pipefail
@@ -220,6 +221,13 @@ output_has "dry-run" "Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)"
 output_has "dry-run" "Job 4: prompt 2, seed 7 -> prefix wan_run/run_"
 output_has "dry-run" "MP4 wan2.2_ti2v_5b_run_"
 output_has "dry-run" "Negative prompt: blurry"
+output_has "dry-run" "Batch summary (preview):"
+if grep -qE '^  4 +Second test prompt +7 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+_p2_n2_seed7\.mp4 +\(planned\)$' "$TMP/dry-run.txt"; then
+  ok "dry-run summary preview row 4 (prompt, seed, frames, MP4 path, planned time)"
+else
+  bad "dry-run summary preview row 4 is missing or wrong"
+  sed 's/^/    /' "$TMP/dry-run.txt"
+fi
 
 # 8. Bad input fails without a server
 run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"

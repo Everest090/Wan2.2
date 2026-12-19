@@ -44,6 +44,11 @@ PROMPT_FILE=""       # optional file with one prompt per line (blank lines and #
 SEEDS=""             # optional comma-separated seed list for a batch (default: --seed)
 PROMPT_LIST=()       # prompts to run in sequence (set by load_prompts)
 SEED_LIST=()         # seeds to run in sequence (set by load_seeds)
+SUM_PROMPT=()        # batch summary rows (filled by --dry-run and by run_one)
+SUM_SEED=()
+SUM_FRAMES=()
+SUM_MP4=()
+SUM_TIME=()
 PORT=8188
 KEEP_SERVER=0
 FORCE_SETUP=0
@@ -81,8 +86,9 @@ Usage: run_gguf_comfyui.sh [options]
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
                        then exit (no server, no generation)
-  --dry-run            Check the options, print the planned jobs, then exit
-                       (no installs, no server, no generation, no file changes)
+  --dry-run            Check the options, print the planned jobs and a preview
+                       of the batch summary table, then exit (no installs, no
+                       server, no generation, no file changes)
   --check              Verify weights, packages, and CPU/GPU mode, then exit
   --self-test          Run --check plus setup, weight links, and workflow checks, then exit
                        (no installs, no server, no generation)
@@ -321,6 +327,33 @@ load_seeds() {
     SEED_LIST+=("$item")
   done
   return 0
+}
+
+# Clean one prompt for a single table cell: no line breaks, no '|', max 48 chars.
+summary_prompt() {
+  local p="$1"
+  p="${p//|//}"
+  p="${p//$'\t'/ }"
+  p="${p//$'\r'/ }"
+  p="${p//$'\n'/ }"
+  if [ "${#p}" -gt 48 ]; then p="${p:0:45}..."; fi
+  printf '%s' "$p"
+}
+
+# Print the batch summary table from the SUM_* arrays. Arg 1: preview | final.
+print_summary() {
+  local mode="${1:-final}" p i
+  if [ "$mode" = "preview" ]; then
+    log "Batch summary (preview):"
+  else
+    log "Batch summary:"
+  fi
+  printf '  %-3s  %-48s  %-6s  %-6s  %-60s  %s\n' "Job" "Prompt" "Seed" "Frames" "MP4" "Time"
+  for i in "${!SUM_PROMPT[@]}"; do
+    p="$(summary_prompt "${SUM_PROMPT[$i]}")"
+    printf '  %-3s  %-48s  %-6s  %-6s  %-60s  %s\n' \
+      "$((i + 1))" "$p" "${SUM_SEED[$i]}" "${SUM_FRAMES[$i]}" "${SUM_MP4[$i]}" "${SUM_TIME[$i]}"
+  done
 }
 
 for tool in python3 git curl; do
@@ -741,8 +774,14 @@ if [ "$DRY_RUN" = "1" ]; then
       fi
       log "Job $PLAN_NUM: prompt $((pi + 1)), seed ${SEED_LIST[$si]} -> prefix wan_run/${PLAN_BASE}, MP4 wan2.2_ti2v_5b_${PLAN_BASE}.mp4"
       log "  Prompt: ${PROMPT_LIST[$pi]}"
+      SUM_PROMPT+=("${PROMPT_LIST[$pi]}")
+      SUM_SEED+=("${SEED_LIST[$si]}")
+      SUM_FRAMES+=("$LENGTH")
+      SUM_MP4+=("$SCRIPT_DIR/wan2.2_ti2v_5b_${PLAN_BASE}.mp4")
+      SUM_TIME+=("(planned)")
     done
   done
+  print_summary preview
   log "Dry run complete. Nothing was changed."
   exit 0
 fi
@@ -871,7 +910,9 @@ fi
 # write the frames and the MP4.
 run_one() {
   local prefix="$1"
-  local run_base out_dir mp4 workflow_json frames ffmpeg
+  local run_base out_dir mp4 workflow_json frames ffmpeg mp4_disp
+  local t_start t_end
+  t_start="$(date +%s)"
   run_base="$(basename "$prefix")"
   out_dir="$COMFY/output/$(dirname "$prefix")"
   mp4="$SCRIPT_DIR/wan2.2_ti2v_5b_${run_base}.mp4"
@@ -959,6 +1000,15 @@ PYEOF
   else
     log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $out_dir (files ${run_base}_*.png)"
   fi
+
+  # Record this job for the summary table printed after the run.
+  t_end="$(date +%s)"
+  if [ -f "$mp4" ]; then mp4_disp="$mp4"; else mp4_disp="none"; fi
+  SUM_PROMPT+=("$PROMPT")
+  SUM_SEED+=("$SEED")
+  SUM_FRAMES+=("$frames")
+  SUM_MP4+=("$mp4_disp")
+  SUM_TIME+=("$((t_end - t_start))s")
 }
 
 RUN_TS="$(date +%Y%m%d_%H%M%S)"
@@ -982,3 +1032,4 @@ else
     done
   done
 fi
+print_summary final

@@ -1,0 +1,48 @@
+Batch summary table checks (2026-12-19)
+
+=== 1. --dry-run with 2 prompts x 2 seeds (preview table) ===
+[wan-run] Prompt file: Wan2.2/.sum_prompts_tmp.txt (2 prompt(s))
+[wan-run] Seeds: 42 7 (2)
+[wan-run] Dry run: no setup, no server, no generation, no file changes.
+[wan-run] Settings: 256x160, 5 frames, 1 steps, cfg 5.0, shift 5.0, port 8188
+[wan-run] Negative prompt: blurry
+[wan-run] Jobs: 2 prompt(s) x 2 seed(s) = 4 run(s)
+[wan-run] Job 1: prompt 1, seed 42 -> prefix wan_run/run_20261219_224142_p1_n1_seed42, MP4 wan2.2_ti2v_5b_run_20261219_224142_p1_n1_seed42.mp4
+[wan-run]   Prompt: First test prompt
+[wan-run] Job 2: prompt 1, seed 7 -> prefix wan_run/run_20261219_224142_p1_n2_seed7, MP4 wan2.2_ti2v_5b_run_20261219_224142_p1_n2_seed7.mp4
+[wan-run]   Prompt: First test prompt
+[wan-run] Job 3: prompt 2, seed 42 -> prefix wan_run/run_20261219_224142_p2_n1_seed42, MP4 wan2.2_ti2v_5b_run_20261219_224142_p2_n1_seed42.mp4
+[wan-run]   Prompt: Second test prompt
+[wan-run] Job 4: prompt 2, seed 7 -> prefix wan_run/run_20261219_224142_p2_n2_seed7, MP4 wan2.2_ti2v_5b_run_20261219_224142_p2_n2_seed7.mp4
+[wan-run]   Prompt: Second test prompt
+[wan-run] Batch summary (preview):
+  Job  Prompt                                            Seed    Frames  MP4                                                           Time
+  1    First test prompt                                 42      5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224142_p1_n1_seed42.mp4  (planned)
+  2    First test prompt                                 7       5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224142_p1_n2_seed7.mp4  (planned)
+  3    Second test prompt                                42      5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224142_p2_n1_seed42.mp4  (planned)
+  4    Second test prompt                                7       5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_224142_p2_n2_seed7.mp4  (planned)
+[wan-run] Dry run complete. Nothing was changed.
+
+=== 2. test_run_options.sh (summary lines and result) ===
+[test-all] OK   dry-run output has: Batch summary (preview):
+[test-all] OK   dry-run summary preview row 4 (prompt, seed, frames, MP4 path, planned time)
+[test-all] OK   server: no ComfyUI server is running after the checks
+[test-all] 24 passed, 0 failed
+[test-all] TEST PASSED
+
+=== 3. Real CPU 2-job batch with --preset draft (port 8191, no --keep-server) ===
+Command: bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8191 --preset draft --prompt-file /tmp/sum_real_prompts.txt --seed 42
+Exit code: 0. Last lines of the run console (the /tmp log was later cleared by a VM reset):
+[wan-run] Batch summary:
+  Job  Prompt                                            Seed    Frames  MP4                                                           Time
+  1    A red ball bounces on a wooden table.             42      5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_120059_p1_n1_seed42.mp4  131s
+  2    A blue boat floats on a calm lake.                42      5       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261219_120059_p2_n1_seed42.mp4  70s
+
+MP4 files from that run (still on disk, ignored by git):
+-rw-r--r-- 1 fb406f182b391d0911ba0eb80b freebuff 6743 Dec 19 12:03 Wan2.2/wan2.2_ti2v_5b_run_20261219_120059_p1_n1_seed42.mp4
+-rw-r--r-- 1 fb406f182b391d0911ba0eb80b freebuff 9647 Dec 19 12:04 Wan2.2/wan2.2_ti2v_5b_run_20261219_120059_p2_n1_seed42.mp4
+
+=== 4. After the runs ===
+(no ComfyUI server process listed above = none running)
+port 8188 http=000
+port 8191 http=000

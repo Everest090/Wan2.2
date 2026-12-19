@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (22 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (24 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -93,6 +93,14 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt \
 
 Runs prompt 1 with seed 42, prompt 1 with seed 7, prompt 2 with seed 42, then prompt 2 with seed 7. Each job has its own file prefix and MP4 name. A real 2×2 run like this took about 7 minutes here on 2026-12-19 and wrote 4 MP4s.
 
+After the run, the script prints a batch summary table with one row per job: job number, prompt (cut to 48 characters), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the same table with one row.
+
+```sh
+bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seeds 42,7 --preset draft
+```
+
+`--dry-run` prints the same table as `Batch summary (preview):` first. It shows the prompt, seed, planned frame count, planned MP4 path, and `(planned)` in the Time column.
+
 ## On an NVIDIA GPU (24 GB VRAM or more)
 
 The GPU path is untested because no GPU was available in this workspace. On this machine the first command fails as designed with `FAIL mode: --gpu requested but CUDA is not available`.
@@ -156,8 +164,8 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
-- The CPU presets are verified with `--dry-run`, `--emit-workflow`, and `--self-test` only. Their settings match measured benchmark rows, but no new generation was run with `--preset`.
-- Not built: a `--ui` option, a batch summary table or CSV, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
+- `--preset draft` was used for a real 2-job CPU batch on 2026-12-19 (exit 0, 2 MP4s, batch summary table). `--preset standard` is verified with `--dry-run`, `--emit-workflow`, and `--self-test` only; no generation was run with it.
+- Not built: a `--ui` option, a batch CSV export, a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).
 - More detail and saved evidence: `README.md`, `RUN_ON_GPU.md`, and `RUN_ATTEMPT.md`.

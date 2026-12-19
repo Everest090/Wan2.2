@@ -374,8 +374,8 @@ This machine has no GPU: `nvidia-smi` is not present and `torch.cuda.is_availabl
 - **GPU mode is untested.** No NVIDIA GPU exists in this workspace (`nvidia-smi` absent, `torch.cuda.is_available()` False). `--check --gpu` fails here as designed; the GPU branch of `run_gguf_comfyui.sh` and the manual GPU steps in `RUN_ON_GPU.md` were read, not run. No GPU run was made for `--image`, `--prompt-file`, `--seeds`, `--negative`, `--dry-run`, or `--keep-server`.
 - **CPU runs are small.** Script runs used 256×160, 5 frames, 1–3 steps; the benchmark added 9-frame and larger rows up to 768×480, 5 frames, 1 step. The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - **The size taken from an image is checked, not run.** `--self-test` and `--emit-workflow` verify the derived size (`examples/i2v_input.JPG` 832×1104 -> 832×1120); the real image run used `--width 256 --height 160`.
-- **CPU presets are checked, not run.** `--preset draft` (256×160, 5 frames, 1 step, cfg 1.0) and `--preset standard` (512×320, 5 frames, 1 step, cfg 1.0) passed `--dry-run`, `--emit-workflow`, and `--self-test` on 2026-12-19. Their settings match measured benchmark rows, but no new generation was run with `--preset`.
-- **Not built (out of scope):** a `--ui` option, a batch summary table or CSV, a hash-pinned package lock file, other GGUF quant files, the official 34.2 GB non-GGUF weights (do not fit the 32 GB disk here), and multi-line prompts (one prompt per line).
+- **CPU presets are only partly run.** `--preset standard` (512×320, 5 frames, 1 step, cfg 1.0) passed `--dry-run`, `--emit-workflow`, and `--self-test` only. `--preset draft` (256×160, 5 frames, 1 step, cfg 1.0) was also used for a real 2-job CPU batch on 2026-12-19 (exit 0, 2 MP4s, batch summary table).
+- **Not built (out of scope):** a `--ui` option, a batch CSV export, a hash-pinned package lock file, other GGUF quant files, the official 34.2 GB non-GGUF weights (do not fit the 32 GB disk here), and multi-line prompts (one prompt per line).
 - **Check and test scripts need the installed setup.** After `cleanup_setup.sh --yes` they report ComfyUI and the setup packages as FAIL until `--setup-only` or a run installs them again.
 - **Weights, `ComfyUI/`, and `.venv` are local only.** They are not in git and do not survive a Freebuff workspace restore (4 GiB checkpoint limit); `EXAMPLES.md` has the rebuild steps.
 
@@ -431,6 +431,20 @@ Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values overri
 
 Checked on 2026-12-19 without a server: both presets passed `--dry-run` (exit 0, correct settings lines); `--preset standard --width 768 --steps 3 --cfg 5.0` printed `768x320, 5 frames, 3 steps, cfg 5.0`; `--preset turbo` exited 2; `--emit-workflow --preset draft` emitted 256×160, 5 frames, 1 step, cfg 1.0; `--self-test --preset draft` and `--self-test --preset standard` exited 0 with `CHECK PASSED` and `OK   workflow: settings match the selected values ...`. The first `--self-test` took 105.9 s (cold disk cache) and the second took 11.2 s. No ComfyUI server process ran and port 8188 gave no answer after the checks. No generation was run with `--preset`. Saved output: `run_attempt_artifacts/preset_check.txt`.
 
+## Batch summary table (2026-12-19)
+
+`run_gguf_comfyui.sh` now prints a batch summary table after a run. Each row has the job number, prompt (cut to 48 characters, line breaks and `|` changed to spaces and `/`), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the table with one row. `--dry-run` prints the same table as `Batch summary (preview):` before the final line; the frame count is the planned `--length` and the Time column says `(planned)`. The table is printed only when all jobs succeed, because a failed job stops the script.
+
+Checked on 2026-12-19:
+
+- `bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file ... --seeds "42, 7" --negative "blurry" --width 256 --height 160 --length 5 --steps 1`: exit 0, printed `Batch summary (preview):` with 4 rows (job, prompt, seed, frames 5, planned MP4 path, `(planned)`), then `Dry run complete. Nothing was changed.`
+- `bash Wan2.2/test_run_options.sh`: `24 passed, 0 failed`, `TEST PASSED` (exit 0). Two of the checks cover the preview table: the header and row 4 (prompt, seed, frames, MP4 path, `(planned)`). No server ran.
+- A real 2-job CPU batch: `bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8191 --preset draft --prompt-file /tmp/sum_real_prompts.txt --seed 42` (prompts "A red ball bounces on a wooden table." and "A blue boat floats on a calm lake.", 256×160, 5 frames, 1 step, cfg 1.0). Exit 0. The final table had 2 rows: job 1 prompt "A red ball bounces on a wooden table.", seed 42, 5 frames, MP4 `wan2.2_ti2v_5b_run_20261219_120059_p1_n1_seed42.mp4`, 131 s; job 2 prompt "A blue boat floats on a calm lake.", seed 42, 5 frames, MP4 `wan2.2_ti2v_5b_run_20261219_120059_p2_n1_seed42.mp4`, 70 s. This was also the first real generation with `--preset draft`. No server was left running on ports 8188 or 8191.
+
+A first attempt at the real batch hit the 5-minute command limit and was stopped; a second attempt in a terminal panel stalled in ffmpeg because the background process read the terminal input. Re-running with input from `/dev/null` finished cleanly. These were test setup problems, not script errors.
+
+Saved output: `run_attempt_artifacts/batch_summary_check.txt`.
+
 ## Evidence on disk (updated 2026-12-19)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -438,6 +452,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `final_closeout_check.txt` — closeout checks on 2026-12-19 (`download_ti2v5b_gguf.py --check`, `--check`, `--self-test`, `test_run_options.sh` 22/22, `--dry-run` batch, `--check --gpu` expected failure, `cleanup_setup.sh --dry-run`, `pip check`, process/port check) and the console log of the fresh real single CPU run.
 - `workspace_restore_check.txt` — workspace restore simulation on 2026-12-19: download (36 s), `--setup-only --cpu` (108 s), `--check` (18.0 s), `--self-test` (19.8 s), and the expected `--check --gpu` failure.
 - `preset_check.txt` — CPU preset checks on 2026-12-19: `--dry-run` for `draft`, `standard`, an override, and a bad name; `--emit-workflow`; `--self-test` for both presets; no server.
+- `batch_summary_check.txt` — batch summary table checks on 2026-12-19: 4-row `--dry-run` preview, `test_run_options.sh` 24/24 summary lines, real 2-job CPU batch with `--preset draft` (`Batch summary:` table with 5 frames, MP4 paths, and 131 s / 70 s times), and no server after the runs.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
