@@ -1,23 +1,23 @@
-# bash python3 Wan2.2/bench_cpu.py --port 8188 (run from Wan2.2/)
-# Date: 2026-12-19
+# python3 bench_cpu.py --port 8188 (run from Wan2.2/)
+# Date: 2026-12-19 (second run, after fresh CPU setup)
 [bench] 1/5 256x160_5f_1step_cold (cold): 256x160, 5 frames, 1 steps ...
-[bench]   done in 150.1 s, VmHWM 12529092 kB
-[bench]   [32m[INFO][0m [32mPrompt executed in 145.39 seconds[0m
+[bench]   done in 160.9 s, VmHWM 12491740 kB
+[bench]   [32m[INFO][0m [32mPrompt executed in 156.12 seconds[0m
 [bench]   log: Wan2.2/run_attempt_artifacts/bench_cpu_1_256x160_5f_1step_cold.txt
 [bench] 2/5 256x160_5f_3step_warm (warm): 256x160, 5 frames, 3 steps ...
-[bench]   done in 100.1 s, VmHWM 12513872 kB
-[bench]   [32m[INFO][0m [32mPrompt executed in 95.41 seconds[0m
+[bench]   done in 100.1 s, VmHWM 12481736 kB
+[bench]   [32m[INFO][0m [32mPrompt executed in 98.98 seconds[0m
 [bench]   log: Wan2.2/run_attempt_artifacts/bench_cpu_2_256x160_5f_3step_warm.txt
 [bench] 3/5 256x160_9f_1step_warm (warm): 256x160, 9 frames, 1 steps ...
-[bench]   done in 55.0 s, VmHWM 12514872 kB
-[bench]   [32m[INFO][0m [32mPrompt executed in 51.42 seconds[0m
+[bench]   done in 55.0 s, VmHWM 12500052 kB
+[bench]   [32m[INFO][0m [32mPrompt executed in 51.79 seconds[0m
 [bench]   log: Wan2.2/run_attempt_artifacts/bench_cpu_3_256x160_9f_1step_warm.txt
 [bench] 4/5 512x320_5f_1step_warm (warm): 512x320, 5 frames, 1 steps ...
-[bench]   done in 90.1 s, VmHWM 12515320 kB
-[bench]   [32m[INFO][0m [32mPrompt executed in 88.67 seconds[0m
+[bench]   done in 90.0 s, VmHWM 12480432 kB
+[bench]   [32m[INFO][0m [32mPrompt executed in 88.48 seconds[0m
 [bench]   log: Wan2.2/run_attempt_artifacts/bench_cpu_4_512x320_5f_1step_warm.txt
 [bench] 5/5 768x480_5f_1step_cold (cold): 768x480, 5 frames, 1 steps ...
-[bench]   done in 268.8 s, VmHWM 12528072 kB
-[bench]   [32m[INFO][0m [32mPrompt executed in 266.26 seconds[0m
+[bench]   done in 315.3 s, VmHWM 12532224 kB
+[bench]   [32m[INFO][0m [32mPrompt executed in 314.57 seconds[0m
 [bench]   log: Wan2.2/run_attempt_artifacts/bench_cpu_5_768x480_5f_1step_cold.txt
 # exit: 0

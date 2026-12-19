@@ -191,13 +191,13 @@ The five rows were run for real on this VM with `python3 Wan2.2/bench_cpu.py --p
 
 | Row | Size | Frames | Steps | Server | Time per step (bar) | Prompt total | Wall time | VmHWM |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 256×160 | 5 | 1 | cold | 29.0 s | 145.39 s | 150.1 s | 12,529,092 kB |
-| 2 | 256×160 | 5 | 3 | warm | 27.4 s average (82.3 s for 3 steps) | 95.41 s | 100.1 s | 12,513,872 kB |
-| 3 | 256×160 | 9 | 1 | warm | 30.7 s | 51.42 s | 55.0 s | 12,514,872 kB |
-| 4 | 512×320 | 5 | 1 | warm | 40.2 s | 88.67 s | 90.1 s | 12,515,320 kB |
-| 5 | 768×480 | 5 | 1 | cold | 61.2 s | 266.26 s | 268.8 s | 12,528,072 kB |
+| 1 | 256×160 | 5 | 1 | cold | 40.2 s | 156.12 s | 160.9 s | 12,491,740 kB |
+| 2 | 256×160 | 5 | 3 | warm | 28.5 s average (85.6 s for 3 steps) | 98.98 s | 100.1 s | 12,481,736 kB |
+| 3 | 256×160 | 9 | 1 | warm | 28.9 s | 51.79 s | 55.0 s | 12,500,052 kB |
+| 4 | 512×320 | 5 | 1 | warm | 37.6 s | 88.48 s | 90.0 s | 12,480,432 kB |
+| 5 | 768×480 | 5 | 1 | cold | 81.3 s | 314.57 s | 315.3 s | 12,532,224 kB |
 
-The prompt totals and step bars come from each saved log; `VmHWM` and wall time come from the saved script output. These numbers differ from the 2026-12-18 table above because this shared VM's speed changed between runs (step time on the same settings ranged from 19.8 to 33.6 s before, and rows 1–5 here took 29.0 to 61.2 s per step). Both sets are real measurements: the table above keeps the original run, and the raw logs for this rerun are on disk. Earlier `bench_cpu.py` was also tested with `--dry-run` and a stub ComfyUI server.
+The prompt totals and step bars come from each saved log; `VmHWM` and wall time come from the saved script output. These numbers differ from the 2026-12-18 table above because this shared VM's speed changed between runs (step time on the same settings ranged from 19.8 to 33.6 s before, and rows 1–5 here took 28.9 to 81.3 s per step). Both sets are real measurements: the table above keeps the original run, and the raw logs for this rerun are on disk. Earlier `bench_cpu.py` was also tested with `--dry-run` and a stub ComfyUI server.
 
 ## Run 4 — one-command script test (`run_gguf_comfyui.sh`)
 
