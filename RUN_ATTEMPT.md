@@ -5,7 +5,7 @@
 **Runs on this machine — but only on CPU through ComfyUI + ComfyUI-GGUF, at a tiny size and slow speed.**
 
 - The repo's own `generate.py` does **not** run here: it calls CUDA at import time and fails with `RuntimeError: Found no NVIDIA driver on your system`.
-- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames and an MP4 video. Six CPU generations succeeded in total: runs 1–3 are recorded below, two tests of the one-command script (Run 4, run twice: 256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run), and Run 5, a full run from a fresh venv that exited 0 and wrote a playable H.264 MP4 with the `imageio-ffmpeg` fallback.
+- The downloaded Wan2.2-TI2V-5B GGUF set **does run**: a real ComfyUI workflow executed on CPU (`--cpu`), loaded the GGUF model (Q4_K_M), UMT5 text encoder, and Wan2.2 VAE, and produced image frames and an MP4 video. Six CPU generations succeeded in total: runs 1–3 are recorded below, two tests of the one-command script (Run 4, run twice: 256×160, 5 frames, 2 steps; prompt executed in 119.21 s once and 146.91 s on a re-run), and Run 5, a full run from a fresh venv that exited 0 and wrote a playable H.264 MP4 with the `imageio-ffmpeg` fallback. Later real CPU runs also succeeded on 2026-12-19: the five-row benchmark run twice (10 generations, logs in `run_attempt_artifacts/`) and an image-to-video run with `--image` (5 frames, MP4, exit 0).
 
 **Final verdict: YES, Wan 2.2 runs in Freebuff on this machine, on CPU with the GGUF + ComfyUI path, at small sizes (see Run 5 and "Final verdict" at the end).**
 
