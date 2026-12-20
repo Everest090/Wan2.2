@@ -61,6 +61,10 @@ POLL_INTERVAL=10     # seconds between checks of a running job
 POLL_TIMEOUT=120     # give up when the server gives no answer for this many seconds
 RETRIES=1            # extra attempts after a network or poll failure (0 = no retry)
 RAM_WARN_GB=14       # warn when available RAM is below this many GiB (0 = no warning)
+KEEP_LAST=0          # keep only the newest N runs of frames and MP4s (0 = keep all)
+KEEP_HELPER="$SCRIPT_DIR/cleanup_outputs.py"
+KEEP_MP4_DIR="${WAN_KEEP_MP4_DIR:-$SCRIPT_DIR}"              # folder with the MP4 files
+KEEP_FRAMES_DIR="${WAN_KEEP_FRAMES_DIR:-$COMFY/output/wan_run}"  # folder with the PNG frames
 KEEP_SERVER=0
 FORCE_SETUP=0
 SETUP_ONLY=0
@@ -109,6 +113,10 @@ Usage: run_gguf_comfyui.sh [options]
   --ram-warn-gb F      Warn before the run when available RAM is below F GiB
                        (default 14; 0 = no warning). Measured CPU peak RAM is
                        12.4 GiB (reel) to 13.8 GiB (standard) on this VM.
+  --keep-last N        After each finished job, keep only the newest N runs of
+                       frames (ComfyUI/output/wan_run) and MP4 files; delete older
+                       ones. Default 0 = keep all. Files from the current run are
+                       never deleted. --dry-run shows what would be removed.
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
@@ -154,6 +162,7 @@ while [ $# -gt 0 ]; do
     --poll-timeout) POLL_TIMEOUT="$2"; shift ;;
     --retries) RETRIES="$2"; shift ;;
     --ram-warn-gb) RAM_WARN_GB="$2"; shift ;;
+    --keep-last) KEEP_LAST="$2"; shift ;;
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
     --setup-only) SETUP_ONLY=1 ;;
@@ -193,6 +202,9 @@ fi
 if ! [[ "$RAM_WARN_GB" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
   echo "Invalid --ram-warn-gb value: '$RAM_WARN_GB' (use a number, 0 or more)" >&2; exit 2
 fi
+if ! [[ "$KEEP_LAST" =~ ^[0-9]+$ ]]; then
+  echo "Invalid --keep-last value: '$KEEP_LAST' (use a whole number, 0 or more)" >&2; exit 2
+fi
 
 if [ -n "$IMAGE" ]; then
   IMAGE_NAME="$(basename "$IMAGE")"
@@ -217,6 +229,25 @@ ram_warning() {
   elif [ "$RAM_WARN_GB" != "0" ]; then
     log "RAM: ${avail_gb} GiB available of ${total_gb} GiB total (warning limit ${RAM_WARN_GB} GiB)."
   fi
+}
+
+# Old-output cleanup: keep only the newest KEEP_LAST runs of MP4s and frame sets.
+# Arg 1: delete (default) | preview (changes nothing). TS $2 protects runs of the
+# current batch (defaults to RUN_TS). Uses cleanup_outputs.py.
+cleanup_old_outputs() {
+  [ "$KEEP_LAST" -ge 1 ] || return 0
+  local mode="${1:-delete}" protect="${2:-${RUN_TS:-}}" out
+  if [ ! -f "$KEEP_HELPER" ]; then
+    log "Warning: cleanup helper not found ($KEEP_HELPER); old outputs were not cleaned up."
+    return 0
+  fi
+  local args=(--keep "$KEEP_LAST" --mp4-dir "$KEEP_MP4_DIR" --frames-dir "$KEEP_FRAMES_DIR" --protect "$protect")
+  if [ "$mode" = "preview" ]; then args+=(--dry-run); fi
+  if ! out="$(python3 "$KEEP_HELPER" "${args[@]}" 2>&1)"; then
+    log "Warning: old-output cleanup failed: $out"
+    return 0
+  fi
+  log "$out"
 }
 
 # Build the workflow JSON. Used by --self-test and by the real run.
@@ -891,6 +922,7 @@ if [ "$DRY_RUN" = "1" ]; then
   log "Settings: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}, port ${PORT}"
   log "Poll: every ${POLL_INTERVAL}s, give up after ${POLL_TIMEOUT}s with no answer, ${RETRIES} retry attempt(s)"
   ram_warning
+  if [ "$KEEP_LAST" -ge 1 ]; then cleanup_old_outputs preview "$RUN_TS_PLAN"; fi
   if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
   log "Negative prompt: ${NEGATIVE:-<empty>}"
   log "Jobs: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
@@ -1364,6 +1396,7 @@ PYEOF
   if [ -f "$mp4" ]; then mp4_disp="$mp4"; else mp4_disp=""; fi
   python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" finished "$frames" "$mp4_disp" "$elapsed" "$job_log" 2>/dev/null \
     || log "Warning: could not update the manifest for job $JOB_NUM"
+  cleanup_old_outputs delete "$RUN_TS"
   if [ -n "$mp4_disp" ]; then mp4_disp="$mp4"; else mp4_disp="none"; fi
   SUM_PROMPT+=("$PROMPT")
   SUM_SEED+=("$SEED")

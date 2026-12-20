@@ -1,0 +1,37 @@
+Old-output cleanup (--keep-last) check (2026-12-20)
+
+Command: bash Wan2.2/test_run_options.sh
+Result: 149 passed, 0 failed; TEST PASSED; exit 0 (was 138 checks).
+
+New checks in section 7m (temp folders and mock ComfyUI stub; no model generation):
+[test-all] OK   keep-helper: keeps the 2 newest runs (removed 2 MP4s and 2 frame sets)
+[test-all] OK   keep-helper: newest 2 MP4s and newest 2 frame sets remain on disk
+[test-all] OK   keep-helper: a protected run (current batch) is never removed
+[test-all] OK   dry-run-keep-last (exit 0, output has: Cleanup (keep last 2) preview: would remove 2 old MP4(s) and 2 old frame set(s); kept 2 MP4(s) and 2 frame set(s).)
+[test-all] OK   dry-run-keep-last: preview deleted nothing
+[test-all] OK   check-bad-keep-last (exit 2, output has: Invalid --keep-last value)
+[test-all] OK   stub: mock ComfyUI started on port 8185 (keep-last run)
+[test-all] OK   keep-last: exit 0
+[test-all] OK   keep-last output has: Cleanup (keep last 1): removed 1 old MP4(s) and 1 old frame set(s); kept 1 MP4(s) and 1 frame set(s).
+[test-all] OK   keep-last output has: Output check OK: 5 frames
+[test-all] OK   keep-last: older old MP4 and frame set deleted, newer old ones kept
+
+Real output folders after the checks (not touched by the tests):
+MP4s in Wan2.2: 11
+PNGs in ComfyUI/output/wan_run: 30
+
+Notes:
+- Option: --keep-last N (default 0 = keep all). Bad values exit 2 with
+  'Invalid --keep-last value'.
+- After each finished job (output check passed and manifest updated), the script runs
+  cleanup_outputs.py: it keeps the newest N MP4s (wan2.2_ti2v_5b_run_*.mp4 in
+  Wan2.2/) and the newest N frame sets (ComfyUI/output/wan_run/run_*_00001_.png,
+  grouped by the name before the 5-digit frame index), ordered by file mtime.
+- Files whose name contains the current run timestamp are never deleted, so jobs
+  of the same batch do not delete each other.
+- --dry-run prints 'Cleanup (keep last N) preview: would remove ...' and deletes nothing.
+- In the stub run the output folders were pointed at temp folders with
+  WAN_KEEP_MP4_DIR and WAN_KEEP_FRAMES_DIR so real outputs stay safe; the real
+  script's new frames and MP4 are left on disk as usual.
+- A failed job does not run the cleanup.
+- Test frames, MP4s, and job logs were removed by the test script.

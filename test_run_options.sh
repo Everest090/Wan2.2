@@ -688,6 +688,97 @@ else
 fi
 run_fail "check-bad-ram-warn" "Invalid --ram-warn-gb value" bash "$RUN" --dry-run --ram-warn-gb abc
 
+# 7m. Old-output cleanup (--keep-last): helper on temp folders, protect, dry-run preview,
+# and a stub run that deletes older outputs through the script
+KEEP_PY="$SCRIPT_DIR/cleanup_outputs.py"
+make_old_outputs() {  # make_old_outputs DIR_MP4 DIR_FRAMES: 4 old runs numbered 1..4 (day 01..04)
+  local dm="$1" df="$2" i j
+  mkdir -p "$dm" "$df"
+  for i in 1 2 3 4; do
+    : > "$dm/wan2.2_ti2v_5b_run_2026010${i}_000000.mp4"
+    touch -d "2026-01-0$i 00:00:00" "$dm/wan2.2_ti2v_5b_run_2026010${i}_000000.mp4"
+    for j in 1 2; do
+      : > "$df/run_2026010${i}_000000_0000${j}_.png"
+      touch -d "2026-01-0$i 00:00:00" "$df/run_2026010${i}_000000_0000${j}_.png"
+    done
+  done
+}
+make_old_outputs "$TMP/keep_mp4" "$TMP/keep_frames"
+if OUT="$(python3 "$KEEP_PY" --keep 2 --mp4-dir "$TMP/keep_mp4" --frames-dir "$TMP/keep_frames" 2>&1)"; then
+  if [ "$OUT" = "Cleanup (keep last 2): removed 2 old MP4(s) and 2 old frame set(s); kept 2 MP4(s) and 2 frame set(s)." ]; then
+    ok "keep-helper: keeps the 2 newest runs (removed 2 MP4s and 2 frame sets)"
+  else
+    bad "keep-helper: unexpected output: $OUT"
+  fi
+else
+  bad "keep-helper: command failed: $OUT"
+fi
+if [ "$(ls "$TMP/keep_mp4" | wc -l | tr -d ' ')" = "2" ] && [ -f "$TMP/keep_mp4/wan2.2_ti2v_5b_run_20260104_000000.mp4" ] \
+   && [ ! -f "$TMP/keep_mp4/wan2.2_ti2v_5b_run_20260101_000000.mp4" ] \
+   && [ "$(ls "$TMP/keep_frames" | wc -l | tr -d ' ')" = "4" ] \
+   && [ -f "$TMP/keep_frames/run_20260103_000000_00001_.png" ] \
+   && [ ! -f "$TMP/keep_frames/run_20260101_000000_00001_.png" ]; then
+  ok "keep-helper: newest 2 MP4s and newest 2 frame sets remain on disk"
+else
+  bad "keep-helper: wrong files remain"
+  ls -l "$TMP/keep_mp4" "$TMP/keep_frames" | sed 's/^/    /'
+fi
+make_old_outputs "$TMP/protect_mp4" "$TMP/protect_frames"
+if OUT="$(python3 "$KEEP_PY" --keep 1 --protect 20260101_000000 --mp4-dir "$TMP/protect_mp4" --frames-dir "$TMP/protect_frames" 2>&1)"; then
+  if [ "$OUT" = "Cleanup (keep last 1): removed 2 old MP4(s) and 2 old frame set(s); kept 2 MP4(s) and 2 frame set(s)." ] \
+     && [ -f "$TMP/protect_mp4/wan2.2_ti2v_5b_run_20260101_000000.mp4" ] \
+     && [ -f "$TMP/protect_mp4/wan2.2_ti2v_5b_run_20260104_000000.mp4" ] \
+     && [ ! -f "$TMP/protect_mp4/wan2.2_ti2v_5b_run_20260102_000000.mp4" ] \
+     && [ -f "$TMP/protect_frames/run_20260101_000000_00001_.png" ]; then
+    ok "keep-helper: a protected run (current batch) is never removed"
+  else
+    bad "keep-helper protect: unexpected result: $OUT"
+  fi
+else
+  bad "keep-helper protect: command failed: $OUT"
+fi
+make_old_outputs "$TMP/preview_mp4" "$TMP/preview_frames"
+run_step "dry-run-keep-last" "Cleanup (keep last 2) preview: would remove 2 old MP4(s) and 2 old frame set(s); kept 2 MP4(s) and 2 frame set(s)." \
+  env WAN_KEEP_MP4_DIR="$TMP/preview_mp4" WAN_KEEP_FRAMES_DIR="$TMP/preview_frames" \
+  bash "$RUN" --dry-run --cpu --preset draft --keep-last 2 --manifest "$TMP/keep_dry.json"
+if [ "$(ls "$TMP/preview_mp4" | wc -l | tr -d ' ')" = "4" ] && [ "$(ls "$TMP/preview_frames" | wc -l | tr -d ' ')" = "8" ]; then
+  ok "dry-run-keep-last: preview deleted nothing"
+else
+  bad "dry-run-keep-last: preview deleted files"
+fi
+run_fail "check-bad-keep-last" "Invalid --keep-last value" bash "$RUN" --dry-run --keep-last -1
+mkdir -p "$TMP/run_mp4" "$TMP/run_frames"
+for i in 1 2; do
+  : > "$TMP/run_mp4/wan2.2_ti2v_5b_run_2020010${i}_000000.mp4"
+  touch -d "2020-01-0$i 00:00:00" "$TMP/run_mp4/wan2.2_ti2v_5b_run_2020010${i}_000000.mp4"
+  : > "$TMP/run_frames/run_2020010${i}_000000_00001_.png"
+  touch -d "2020-01-0$i 00:00:00" "$TMP/run_frames/run_2020010${i}_000000_00001_.png"
+done
+if ! start_stub 8185 good; then
+  bad "stub: mock ComfyUI did not start on port 8185 (keep-last run)"
+else
+  ok "stub: mock ComfyUI started on port 8185 (keep-last run)"
+fi
+KEEP_RC=0
+WAN_KEEP_MP4_DIR="$TMP/run_mp4" WAN_KEEP_FRAMES_DIR="$TMP/run_frames" bash "$RUN" --cpu --port 8185 \
+  --manifest "$TMP/keep_run.json" --poll-interval 1 --keep-last 1 \
+  --prompt "Keep last prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/keep-run.txt" 2>&1 || KEEP_RC=$?
+if [ "$KEEP_RC" = "0" ]; then ok "keep-last: exit 0"; else bad "keep-last: exit $KEEP_RC (expected 0)"; sed 's/^/    /' "$TMP/keep-run.txt"; fi
+for want in "Cleanup (keep last 1): removed 1 old MP4(s) and 1 old frame set(s); kept 1 MP4(s) and 1 frame set(s)." \
+            "Output check OK: 5 frames"; do
+  if grep -qF -- "$want" "$TMP/keep-run.txt"; then ok "keep-last output has: $want"; else bad "keep-last output lacks: $want"; sed 's/^/    /' "$TMP/keep-run.txt"; fi
+done
+if [ -f "$TMP/run_mp4/wan2.2_ti2v_5b_run_20200102_000000.mp4" ] && [ ! -f "$TMP/run_mp4/wan2.2_ti2v_5b_run_20200101_000000.mp4" ] \
+   && [ -f "$TMP/run_frames/run_20200102_000000_00001_.png" ] && [ ! -f "$TMP/run_frames/run_20200101_000000_00001_.png" ]; then
+  ok "keep-last: older old MP4 and frame set deleted, newer old ones kept"
+else
+  bad "keep-last: wrong old files remain"
+  ls -l "$TMP/run_mp4" "$TMP/run_frames" | sed 's/^/    /'
+fi
+stop_stub
+cleanup_new_outputs
+
 # 7k. Blank and frozen frame check: flat gray frames or identical frames fail
 if ! start_stub 8187 blank; then
   bad "stub: mock ComfyUI did not start on port 8187 (blank gray frames)"

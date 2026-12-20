@@ -616,6 +616,27 @@ Checked on 2026-12-20 with `test_run_options.sh` section 7l: `--dry-run --preset
 
 `bash Wan2.2/test_run_options.sh`: **138 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 128 checks). Saved output: `run_attempt_artifacts/ram_warning_check.txt`.
 
+## Old-output cleanup with --keep-last (2026-12-20)
+
+Every run adds PNG frames in `ComfyUI/output/wan_run/` and an MP4 in `Wan2.2/`, so old outputs pile up. `run_gguf_comfyui.sh` now takes `--keep-last N` (default 0 = keep all; a bad value exits 2 with `Invalid --keep-last value`). After each finished job (output check passed and manifest updated), it calls the new helper `cleanup_outputs.py`, which:
+
+- keeps the newest N MP4s (`wan2.2_ti2v_5b_run_*.mp4`) and deletes the rest;
+- groups frames in `ComfyUI/output/wan_run/` into frame sets by the run name before the 5-digit frame index (`run_<time>[_suffix]_<index>_.png`), keeps the newest N sets, and deletes the frames of the rest;
+- orders each kind by file modification time (newest first);
+- never deletes an item whose name contains the current run timestamp (`_<RUN_TS>`), so jobs of one batch do not delete each other.
+
+`--dry-run --keep-last N` prints `Cleanup (keep last N) preview: would remove X old MP4(s) and Y old frame set(s); kept A MP4(s) and B frame set(s).` and deletes nothing. A failed job does not run the cleanup. In the test the output folders are pointed at temp folders with `WAN_KEEP_MP4_DIR` and `WAN_KEEP_FRAMES_DIR` so the real MP4s and frames stay safe; the default folders are `Wan2.2/` and `ComfyUI/output/wan_run/`.
+
+Checked on 2026-12-20 (`test_run_options.sh` section 7m, temp folders and mock stub):
+
+- Helper on 4 old runs, `--keep 2`: removed 2 old MP4s and 2 old frame sets, kept the newest 2 of each; the newest files remained on disk and the oldest were gone.
+- Helper with `--keep 1 --protect 20260101_000000`: kept the newest run and the protected older run; removed the other 2.
+- `--dry-run --keep-last 2` with 4 old runs: printed the preview line (would remove 2 and 2) and deleted nothing.
+- `--keep-last -1`: exit 2, `Invalid --keep-last value`.
+- Stub run with `--keep-last 1` on temp folders holding 2 old MP4s and 2 old frame sets: exit 0, `Output check OK`, `Cleanup (keep last 1): removed 1 old MP4(s) and 1 old frame set(s); kept 1 MP4(s) and 1 frame set(s).`, the older old files were gone and the newer old files remained.
+
+After the checks the real output folders still held their 11 MP4s and 30 PNGs. No real generation was made for this step; `--keep-last` was run only with temp folders. `bash Wan2.2/test_run_options.sh`: **149 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 138 checks). Saved output: `run_attempt_artifacts/keep_last_cleanup_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -636,6 +657,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `progress_check.txt` — live progress checks on 2026-12-20: `test_run_options.sh` 112/112, the section 7j stub progress lines (1/3, 2/3, 3/3 with time-left), waiting line, job log bar lines, and notes.
 - `blank_frozen_frame_check.txt` — blank and frozen frame checks on 2026-12-20: `test_run_options.sh` 128/128, section 7k stub checks (flat gray frames and identical frames fail the output check with exit 1 and a failed manifest row; good frames pass with the new output line), and notes.
 - `ram_warning_check.txt` — RAM warning checks on 2026-12-20: `test_run_options.sh` 138/138, section 7l checks (default RAM line, forced warning, off, bad value), the forced warning in the good-output stub run, current MemTotal/MemAvailable, and notes.
+- `keep_last_cleanup_check.txt` — old-output cleanup checks on 2026-12-20: `test_run_options.sh` 149/149, section 7m checks (helper keeps newest N MP4s and frame sets, protected run kept, dry-run preview deletes nothing, bad value, stub run deletes older outputs in temp folders), real output counts after the checks, and notes.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.

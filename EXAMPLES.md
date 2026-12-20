@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (138 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (149 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -131,7 +131,7 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seed
   --preset draft --manifest my_batch.json
 ```
 
-A job is marked `finished` only after an output check passes: the expected number of PNG frames (`--length`) must exist, each frame file must be non-empty, no frame may be blank (flat, solid, or gray: RGB pixel range under 8 of 255), the frames must not all be identical (frozen clip), and the MP4 must exist and decode with ffmpeg. If all checks pass the script logs `Output check OK: <n> frames, all non-empty, none blank or frozen, MP4 decodes.` If any check fails, the script prints `Output check failed: ...` with the reason (for example `expected 5 PNG frame(s), found 0`, `MP4 does not decode with ffmpeg`, `frame ... is blank or flat gray (pixel range 0)`, or `all 5 frames are identical (frozen video: no frame differs from frame 1)`), marks the job `failed` in the manifest, and shows it as `(failed)` in the summary table with `none` for the MP4. The blank and frozen checks use Pillow from the venv; if Pillow is missing, they are skipped with a warning. Before a run, a RAM line warns when available memory is low (see "Timeout and retries").
+A job is marked `finished` only after an output check passes: the expected number of PNG frames (`--length`) must exist, each frame file must be non-empty, no frame may be blank (flat, solid, or gray: RGB pixel range under 8 of 255), the frames must not all be identical (frozen clip), and the MP4 must exist and decode with ffmpeg. If all checks pass the script logs `Output check OK: <n> frames, all non-empty, none blank or frozen, MP4 decodes.` If any check fails, the script prints `Output check failed: ...` with the reason (for example `expected 5 PNG frame(s), found 0`, `MP4 does not decode with ffmpeg`, `frame ... is blank or flat gray (pixel range 0)`, or `all 5 frames are identical (frozen video: no frame differs from frame 1)`), marks the job `failed` in the manifest, and shows it as `(failed)` in the summary table with `none` for the MP4. The blank and frozen checks use Pillow from the venv; if Pillow is missing, they are skipped with a warning. Before a run, a RAM line warns when available memory is low (see "Timeout and retries"), and `--keep-last N` cleans up old outputs (see "Clean up old outputs").
 
 If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, an output check failure, or a finished job whose MP4 was deleted runs again. Skipped rows in the final summary say `(skipped)` in the Time column. Failed rows say `(failed)`. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
 
@@ -166,6 +166,18 @@ RAM: 14.8 GiB available of 15.6 GiB total (warning limit 14 GiB).
 ```
 
 If available RAM is below the limit (default 14 GiB), it prints a `WARNING: low RAM:` line that names the measured CPU peaks (12.4 GiB for `reel`, 13.8 GiB for `standard`). The warning does not stop the run. Set the limit with `--ram-warn-gb F`; `0` turns the warning off. The check reads `/proc/meminfo`, so it prints nothing on systems without it.
+
+## Clean up old outputs
+
+`--keep-last N` (default 0 = keep all) deletes older outputs after each finished job. It keeps the newest N MP4s (`wan2.2_ti2v_5b_run_*.mp4` in `Wan2.2/`) and the newest N frame sets (`ComfyUI/output/wan_run/run_*`), ordered by file time. Files from the current run or batch are never deleted.
+
+```sh
+# preview what would be removed (nothing is deleted)
+bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset reel --keep-last 3
+
+# keep only the 3 newest MP4s and frame sets after each finished job
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel --keep-last 3
+```
 
 ```sh
 # give up after 60 s with no answer and retry twice on a network error
