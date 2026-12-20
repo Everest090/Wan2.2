@@ -573,6 +573,19 @@ Checked on 2026-12-20 with a mock ComfyUI stub (no model run) in `test_run_optio
 
 `bash Wan2.2/test_run_options.sh`: **104 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 78 checks). The retry and timeout paths were tested with the stub only, not with a real server crash. The existing stub checks now pass `--poll-interval 1` so they poll each second. Saved output: `run_attempt_artifacts/poll_timeout_retries_check.txt`.
 
+## Live progress and time-left estimate (2026-12-20)
+
+Before this change a running job only printed `waiting 30s ...` every 10 s. Now the poll loop reads the part of `comfyui_server.log` written during the current job (from the byte offset taken at job start) and finds the newest ComfyUI sampler progress bar: `D/T [elapsed<left, rate]`, where `T` must equal `--steps`. Each poll (default every 10 s) prints:
+
+- with a bar: `progress: step 2/3 (67%), left about 0:31, 31.10s/it, job elapsed 0:01`. Percent is rounded, `left about` comes from tqdm's remaining time, and `job elapsed` is the time since submit.
+- with no bar yet: `progress: waiting 12s, no sampler step yet ...`.
+
+If tqdm shows `?` for the remaining time, the script estimates it as `elapsed × (total − done) ÷ done`. The job log still holds the raw tqdm bar lines from the server log. The progress line does not replace the final `STATUS`, `OUTPUTS`, or output check lines.
+
+Checked on 2026-12-20 with the mock ComfyUI stub (`progress` mode: it appends fake tqdm bars to `comfyui_server.log` at 1 s intervals and reports success after 2.6 s): `--poll-interval 1 --steps 3 --length 5` printed `progress: step 1/3 (33%), left about 1:02, 31.20s/it`, `progress: step 2/3 (67%), left about 0:31, 31.10s/it`, and `progress: step 3/3 (100%), left about 0:00, 31.07s/it`, then exited 0 with `Output check OK: 5 frames`. The test restores `comfyui_server.log` and removes the frames, MP4, and job log. The zero-frame stub run (no bar lines) printed the `progress: waiting` line. No real run was made for this step; the parser is tested against the same tqdm bar format the real 2026-12-20 reel run logged (`1/1 [00:51<00:00, 51.42s/it]`).
+
+`bash Wan2.2/test_run_options.sh`: **112 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 104 checks). Saved output: `run_attempt_artifacts/progress_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -590,6 +603,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `output_verification_check.txt` — output verification checks on 2026-12-20: `test_run_options.sh` 72/72 (good output, 0 frames, broken MP4 with the stub; failed-job and continue rows) and the real draft CPU run that printed `Output check OK: 5 frames, all non-empty, MP4 decodes.` in 182 s.
 - `reel_preset_run_20261220.txt` — vertical reel preset CPU run on 2026-12-20: dry run, real run (320×576, 9 frames, 271 s script time, 263.54 s prompt, 51.42 s step, 12.42 GiB peak VmHWM), MP4 hash and decode, manifest, cleanup note, and `test_run_options.sh` 78/78 reel checks.
 - `poll_timeout_retries_check.txt` — poll timeout and retry checks on 2026-12-20: `test_run_options.sh` 104/104, the new section 7i stub checks (dead server fails fast in 2 s, retries exhausted, flaky submit retried, dry-run poll line, bad option values), and notes.
+- `progress_check.txt` — live progress checks on 2026-12-20: `test_run_options.sh` 112/112, the section 7j stub progress lines (1/3, 2/3, 3/3 with time-left), waiting line, job log bar lines, and notes.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.

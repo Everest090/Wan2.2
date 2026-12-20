@@ -1114,14 +1114,62 @@ run_one() {
     poll_rc=0
     # Save only the part of the server log written during this job.
     if WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$workflow_json" \
-       WAN_POLL_INTERVAL="$POLL_INTERVAL" WAN_POLL_TIMEOUT="$POLL_TIMEOUT" python - <<'PYEOF'
-import json, os, sys, time, urllib.error, urllib.request, uuid
+       WAN_POLL_INTERVAL="$POLL_INTERVAL" WAN_POLL_TIMEOUT="$POLL_TIMEOUT" \
+       WAN_SERVER_LOG="$SERVER_LOG" WAN_LOG_OFFSET="$log_offset" WAN_STEPS="$STEPS" python - <<'PYEOF'
+import json, os, re, sys, time, urllib.error, urllib.request, uuid
 
 e = os.environ
 prompt = json.loads(e["WAN_WORKFLOW"])
 server = e["WAN_SERVER"]
 interval = max(0.2, float(e.get("WAN_POLL_INTERVAL", "10")))
 poll_timeout = float(e.get("WAN_POLL_TIMEOUT", "120"))
+server_log = e.get("WAN_SERVER_LOG", "")
+log_offset = int(e.get("WAN_LOG_OFFSET", "0") or 0)
+steps_total = int(e.get("WAN_STEPS", "0") or 0)
+PROGRESS_RE = re.compile(r"(\d+)/(\d+)\s*\[([0-9:]+)<([0-9:?]+),\s*([^\]]+)\]")
+
+def parse_clock(s):
+    if not s or s == "?":
+        return None
+    seconds = 0
+    for part in s.split(":"):
+        seconds = seconds * 60 + int(part)
+    return seconds
+
+def fmt_clock(seconds):
+    seconds = int(seconds)
+    if seconds >= 3600:
+        return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+def read_progress():
+    """Return (done, total, percent, left_seconds, rate) from the newest ComfyUI
+    sampler progress bar in the part of the server log written for this job."""
+    if not server_log:
+        return None
+    try:
+        with open(server_log, "rb") as f:
+            f.seek(log_offset)
+            text = f.read().decode("utf-8", "ignore")
+    except OSError:
+        return None
+    best = None
+    for m in PROGRESS_RE.finditer(text):
+        done, total = int(m.group(1)), int(m.group(2))
+        if total <= 0 or done > total:
+            continue
+        if steps_total and total != steps_total:
+            continue
+        best = m
+    if best is None:
+        return None
+    done, total = int(best.group(1)), int(best.group(2))
+    elapsed = parse_clock(best.group(3))
+    left = parse_clock(best.group(4))
+    if left is None and elapsed is not None and done > 0:
+        left = int(elapsed * (total - done) / done)
+    return done, total, int(round(done * 100 / total)), left, best.group(5).strip()
+
 body = json.dumps({"prompt": prompt, "client_id": str(uuid.uuid4())}).encode()
 req = urllib.request.Request(f"{server}/prompt", data=body, headers={"Content-Type": "application/json"})
 try:
@@ -1137,6 +1185,13 @@ pid = out["prompt_id"]
 t0 = time.time()
 last_ok = t0
 while time.time() - t0 < 6 * 3600:
+    prog = read_progress()
+    if prog is not None:
+        done, total, pct, left, rate = prog
+        left_text = f"left about {fmt_clock(left)}" if left is not None else "time left unknown"
+        print(f"progress: step {done}/{total} ({pct}%), {left_text}, {rate}, job elapsed {fmt_clock(time.time() - t0)}", flush=True)
+    else:
+        print(f"progress: waiting {int(time.time() - t0)}s, no sampler step yet ...", flush=True)
     time.sleep(interval)
     try:
         h = json.loads(urllib.request.urlopen(f"{server}/history/{pid}", timeout=15).read())
@@ -1162,7 +1217,6 @@ while time.time() - t0 < 6 * 3600:
         if failed or status.get("status_str") != "success":
             sys.exit(1)
         break
-    print(f"waiting {int(time.time() - t0)}s ...", flush=True)
 else:
     print("TIMEOUT waiting for prompt", flush=True)
     sys.exit(1)

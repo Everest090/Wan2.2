@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (104 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (112 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -148,6 +148,16 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
 ## Timeout and retries
 
 While a job runs, the script checks the server every `--poll-interval` seconds (default 10). If the server gives no answer for `--poll-timeout` seconds (default 120), the job fails instead of waiting for hours. A network or poll failure is retried `--retries` extra times (default 1; 0 = no retry); frames from a failed attempt are removed before the retry. A model error or a failed output check is not retried.
+
+Each check also prints live progress from the ComfyUI step bar, with a time-left estimate:
+
+```
+progress: step 1/3 (33%), left about 1:02, 31.20s/it, job elapsed 0:00
+progress: step 2/3 (67%), left about 0:31, 31.10s/it, job elapsed 0:01
+progress: step 3/3 (100%), left about 0:00, 31.07s/it, job elapsed 0:02
+```
+
+Before the first step bar appears, it prints `progress: waiting Ns, no sampler step yet ...`. A 1-step preset such as `reel` shows `step 1/1 (100%)` when the step ends.
 
 ```sh
 # give up after 60 s with no answer and retry twice on a network error

@@ -309,11 +309,12 @@ cleanup_new_outputs() {
   find "$SCRIPT_DIR/run_attempt_artifacts/run_logs" -maxdepth 1 -type f -name '*.log' 2>/dev/null | sort | comm -13 "$PRE_LOGS" - | while IFS= read -r f; do rm -f "$f"; done
 }
 cat > "$TMP/stub_comfy.py" <<'PYEOF'
-import json, os, struct, sys, threading, zlib
+import json, os, struct, sys, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 port, mode, comfy = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-state = {"n": 0}
+state = {"n": 0, "ready_at": 0.0}
+SERVER_LOG = os.path.join(os.path.dirname(comfy), "Wan2.2", "comfyui_server.log")
 
 def make_png(w=32, h=32):
     raw = (b"\x00" + bytes((200, 60, 40)) * w) * h
@@ -353,6 +354,9 @@ class H(BaseHTTPRequestHandler):
             self._send(200, {})
         elif self.path.startswith("/history/"):
             pid = self.path.rsplit("/", 1)[-1]
+            if mode == "progress" and time.time() < state["ready_at"]:
+                self._send(200, {})
+                return
             fail = mode == "fail" or (mode == "fail-first" and pid == "p1")
             if fail:
                 rec = {"status": {"status_str": "error", "messages": [
@@ -377,9 +381,22 @@ class H(BaseHTTPRequestHandler):
             prompt = json.loads(body).get("prompt", {})
         except Exception:
             prompt = {}
-        if mode in ("good", "flaky") or (mode == "fail-first" and pid != "p1"):
+        if mode in ("good", "flaky", "progress") or (mode == "fail-first" and pid != "p1"):
             write_frames(prompt)
         self._send(200, {"prompt_id": pid, "number": state["n"]})
+        if mode == "progress":
+            # Append fake tqdm progress bars to the server log, one per second.
+            def bar(text):
+                with open(SERVER_LOG, "a", encoding="utf-8") as f:
+                    f.write("\r" + text)
+            bar(" 33%|###       | 1/3 [00:31<01:02, 31.20s/it]")
+            def more():
+                time.sleep(1.0)
+                bar(" 67%|######    | 2/3 [01:02<00:31, 31.10s/it]")
+                time.sleep(1.0)
+                bar("100%|##########| 3/3 [01:33<00:00, 31.07s/it]")
+            threading.Thread(target=more, daemon=True).start()
+            state["ready_at"] = time.time() + 2.6
         if mode == "vanish":
             # The server dies right after it accepts the job, like a crash mid-run.
             threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -605,6 +622,40 @@ run_step "dry-run-poll" "Poll: every 10s, give up after 120s with no answer, 1 r
 run_fail "check-bad-poll-timeout" "Invalid --poll-timeout value" bash "$RUN" --dry-run --poll-timeout 0
 run_fail "check-bad-poll-interval" "Invalid --poll-interval value" bash "$RUN" --dry-run --poll-interval abc
 run_fail "check-bad-retries" "Invalid --retries value" bash "$RUN" --dry-run --retries -1
+# 7j. Live progress: read sampler step, percent, and time-left from the server log
+ORIG_SERVER_LOG="$SCRIPT_DIR/comfyui_server.log"
+HAD_SERVER_LOG=0
+if [ -f "$ORIG_SERVER_LOG" ]; then cp -p "$ORIG_SERVER_LOG" "$TMP/orig_server_log.txt"; HAD_SERVER_LOG=1; fi
+if ! start_stub 8189 progress; then
+  bad "stub: mock ComfyUI did not start on port 8189 (progress bars)"
+else
+  ok "stub: mock ComfyUI started on port 8189 (progress bars)"
+fi
+PROG_RC=0
+bash "$RUN" --cpu --port 8189 --manifest "$TMP/progress.json" --poll-interval 1 \
+  --prompt "Progress bar prompt" --seed 42 --width 256 --height 160 --length 5 --steps 3 \
+  > "$TMP/progress.txt" 2>&1 || PROG_RC=$?
+if [ "$PROG_RC" = "0" ]; then ok "progress: exit 0"; else bad "progress: exit $PROG_RC (expected 0)"; sed 's/^/    /' "$TMP/progress.txt"; fi
+for want in "progress: step 1/3 (33%), left about 1:02, 31.20s/it" \
+            "progress: step 2/3 (67%), left about 0:31, 31.10s/it" \
+            "progress: step 3/3 (100%), left about 0:00, 31.07s/it" \
+            "Output check OK: 5 frames"; do
+  if grep -qF -- "$want" "$TMP/progress.txt"; then ok "progress output has: $want"; else bad "progress output lacks: $want"; sed 's/^/    /' "$TMP/progress.txt"; fi
+done
+if grep -qF "progress: waiting" "$TMP/zero-output.txt" 2>/dev/null; then
+  ok "progress: a job with no progress bar prints the waiting line"
+else
+  bad "progress: no waiting line in the zero-output run"
+fi
+NEW_JOB_LOG="$(find "$SCRIPT_DIR/run_attempt_artifacts/run_logs" -maxdepth 1 -type f -name '*.log' 2>/dev/null | sort | comm -13 "$PRE_LOGS" - | head -n 1)"
+if [ -n "$NEW_JOB_LOG" ] && grep -qF "1/3 [00:31<01:02, 31.20s/it]" "$NEW_JOB_LOG"; then
+  ok "progress: job log holds the server progress bar lines"
+else
+  bad "progress: job log does not hold the progress bar lines (${NEW_JOB_LOG:-no new log})"
+fi
+stop_stub
+if [ "$HAD_SERVER_LOG" = "1" ]; then cp -p "$TMP/orig_server_log.txt" "$ORIG_SERVER_LOG"; else rm -f "$ORIG_SERVER_LOG"; fi
+cleanup_new_outputs
 if ! start_stub 8192 vanish; then
   bad "stub: mock ComfyUI did not start on port 8192 (vanishes after submit)"
 else

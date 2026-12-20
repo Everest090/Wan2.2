@@ -1,0 +1,28 @@
+Live progress and time-left check (2026-12-20)
+
+Command: bash Wan2.2/test_run_options.sh
+Result: 112 passed, 0 failed; TEST PASSED; exit 0 (was 104 checks).
+
+Progress lines from the section 7j run (mock ComfyUI stub writes fake tqdm bars
+into the server log, one per second; --poll-interval 1 --steps 3 --length 5):
+[test-all] OK   stub: mock ComfyUI started on port 8189 (progress bars)
+[test-all] OK   progress: exit 0
+[test-all] OK   progress output has: progress: step 1/3 (33%), left about 1:02, 31.20s/it
+[test-all] OK   progress output has: progress: step 2/3 (67%), left about 0:31, 31.10s/it
+[test-all] OK   progress output has: progress: step 3/3 (100%), left about 0:00, 31.07s/it
+[test-all] OK   progress output has: Output check OK: 5 frames
+[test-all] OK   progress: a job with no progress bar prints the waiting line
+[test-all] OK   progress: job log holds the server progress bar lines
+
+Example line from that run:
+progress: step 2/3 (67%), left about 0:31, 31.10s/it, job elapsed 0:01
+
+Notes:
+- Progress comes from the newest ComfyUI sampler bar line in the part of
+  comfyui_server.log written during the job. Step total must equal --steps.
+- Line format: progress: step D/T (P%), left about M:SS, RATE, job elapsed M:SS
+- left about comes from tqdm's remaining time; if tqdm shows '?', it is estimated
+  from elapsed time and steps done; if no bar line exists yet, the script prints
+  'progress: waiting Ns, no sampler step yet ...' (checked in the zero-output run).
+- The job log (server log tail) keeps the raw tqdm bar lines.
+- Test frames, MP4s, job logs, and the temporary server log lines were removed/restored.
