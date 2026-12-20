@@ -757,3 +757,24 @@ Run 2 used `--steps 8 --cfg 5.0` explicitly, which equals the new preset values;
 **Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`). `bash test_run_options.sh`: 149 passed, 0 failed (`TEST PASSED`, exit 0). Both ran after the preset change.
 
 **Still limited on CPU.** 50 steps (the model config value) would take about 50 × 74 s = 62 min of sampling plus VAE decode and was not run. A cold 8-step run adds the model load time. Resolution is 320×576, the clip is 9 frames (0.375 s), and the look is soft and oversaturated. `draft` and `standard` still output a blur because they use 1 step (pass `--steps`/`--cfg` for better output). GPU mode is still untested.
+
+## Draft and standard preset fix (2026-12-20)
+
+After the `reel` fix, `draft` (256×160, 5 frames) and `standard` (512×320, 5 frames) still used 1 step, cfg 1.0. Task: fix both presets so they do not give blurry clips, test `draft` with the same sunflower prompt and seed 42 (at most two `draft` runs), and if time allows run one 6-step, cfg 5.0 test.
+
+**Runs on CPU.** Same prompt, seed 42, shift 5.0. Peak RAM is server VmHWM from `/proc/<pid>/status` (except where noted).
+
+| Run | Settings | Server | Time | Peak RAM | Clip | Look |
+|---|---|---|---|---|---|---|
+| draft 1 | 256×160, 5 frames, 4 steps, cfg 5.0 | cold | 271 s (34.94 s step) | 10.38 GiB | 17,591 B, 5 frames | abstract yellow/green blocks, no flower (not usable) |
+| draft 2 | 256×160, 5 frames, 6 steps, cfg 5.0 | cold | 311 s (33.41 s step) | 11.60 GiB | 21,093 B, 5 frames | abstract yellow/olive blocks, no flower (not usable) |
+| 6-step test | 320×576, 9 frames, 6 steps, cfg 5.0 | warm (reused) | 552 s (74.81 s step) | 11.6 GiB (VmHWM; own VmRSS peak 11.51 GiB) | 60,132 B, 9 frames | clear sunflower close-up, small sway (usable) |
+| reel (kept) | 320×576, 9 frames, 8 steps, cfg 5.0 | warm (reused) | 692 s (73.80 s step) | 14.40 GiB | 48,383 B, 9 frames | clear sunflower close-up, small sway (usable) |
+
+All runs exited 0 and passed the output check. Lowest free RAM in the 6-step run was 5.94 GiB. Both `draft` runs at 256×160 were blurry (frames 1, 3, 5 opened: no flower). The 6-step, cfg 5.0 run at 320×576 (`wan2.2_ti2v_5b_run_20261220_133530.mp4`, frames `run_20261220_133530_*.png`) shows yellow petals, a detailed brown seed center, a stem, and a soft green background; it looks as clear as the 8-step clip and is 140 s faster (552 s vs 692 s), with a little more sway (mean frame-to-frame pixel difference 11.92 of 255 vs 7.41). The two blurry `draft` runs are kept as `wan2.2_ti2v_5b_run_20261220_132252.mp4` (4 steps) and `wan2.2_ti2v_5b_run_20261220_132916.mp4` (6 steps).
+
+**Fix.** `draft` now sets 320×576, 9 frames, 6 steps, cfg 5.0 (the tested-clear 6-step setting, faster than the 8-step `reel`). `standard` now sets 512×320, 5 frames, 8 steps, cfg 5.0 (same steps and cfg as `reel`; not run with the new values). `reel` stays 320×576, 9 frames, 8 steps, cfg 5.0. The RAM warning text is now `11.6 GiB (draft at 6 steps) to 14.4 GiB (reel at 8 steps)` (was 12.4 GiB draft). The help text, README.md, EXAMPLES.md, RUN_ON_GPU.md, and `test_run_options.sh` were updated. `test_run_options.sh` now also checks `--dry-run` and `--emit-workflow` for the `draft` and `standard` presets.
+
+**Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0; up from 149 checks). Full evidence: `run_attempt_artifacts/draft_standard_presets_20261220.txt`.
+
+**Still limited on CPU.** `draft` is no longer a tiny, fast smoke check: it is a 9-minute vertical clip on this CPU VM. 256×160 gave blurry clips at 4 and 6 steps, cfg 5.0, so the small size was dropped from `draft`. `standard` (512×320, 5 frames, 8 steps, cfg 5.0) was not run with the new values. 50 steps and GPU mode were not run.

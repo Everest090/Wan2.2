@@ -1,0 +1,74 @@
+Draft and standard preset fix — 2026-12-20
+=========================================
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Python .venv from the kept setup (8.1 GB).
+Prompt for all runs: "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up."
+Seed 42, shift 5.0, port 8192. Output check passed on every run
+("Output check OK: ... all non-empty, none blank or frozen, MP4 decodes.").
+Peak RAM is the ComfyUI server VmHWM (peak resident set) from /proc/<pid>/status
+sampled every 10 s by /tmp/monram.sh; min free RAM is MemAvailable from /proc/meminfo.
+
+Preset values before this fix: draft 256x160, 5 frames, 1 step, cfg 1.0;
+standard 512x320, 5 frames, 1 step, cfg 1.0; reel 320x576, 9 frames, 8 steps, cfg 5.0.
+Preset values after this fix: draft 320x576, 9 frames, 6 steps, cfg 5.0;
+standard 512x320, 5 frames, 8 steps, cfg 5.0; reel 320x576, 9 frames, 8 steps, cfg 5.0.
+
+1. Draft run 1: --preset draft (then 256x160, 5 frames, 4 steps, cfg 5.0), cold server
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "<sunflower prompt>" --seed 42 --port 8192 --manifest /tmp/draft_4step_cfg5.json
+   Exit 0; wall time 271 s (step 34.94 s/it); peak VmHWM 10,884,352 kB = 10.38 GiB; min MemAvailable 8.20 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_132252.mp4 (17,591 B), 5 frames run_20261220_132252_*.png (256x160).
+   Frame-to-frame mean abs diff: avg 14.36 / 255 (min 7.01, max 21.32).
+   Frames 1, 3, 5 opened: abstract yellow and green vertical blocks, no flower. Not usable.
+
+2. Draft run 2: --preset draft (256x160, 5 frames, 6 steps, cfg 5.0), cold server, kept running
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "<sunflower prompt>" --seed 42 --port 8192 --keep-server --manifest /tmp/draft_6step_cfg5.json
+   Exit 0; wall time 311 s (step 33.41 s/it); peak VmHWM 12,161,944 kB = 11.60 GiB; min MemAvailable 8.91 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_132916.mp4 (21,093 B), 5 frames run_20261220_132916_*.png (256x160).
+   Frame-to-frame mean abs diff: avg 21.64 / 255 (min 8.71, max 33.68).
+   Frames 1, 3, 5 opened: abstract yellow and olive blocks with dark stripes, no flower. Not usable.
+   Both allowed draft runs were used; 256x160 stayed blurry at 4 and 6 steps.
+
+3. 6-step test at reel size: --preset reel --steps 6 (320x576, 9 frames, cfg 5.0), warm reused server
+   Command: bash run_gguf_comfyui.sh --cpu --preset reel --steps 6 --prompt "<sunflower prompt>" --seed 42 --port 8192 --keep-server --manifest /tmp/reel_6step_cfg5.json
+   Exit 0; wall time 552 s (step 74.81 s/it); peak server VmHWM 12,161,944 kB = 11.60 GiB
+   (lifetime peak of the same server, reached in run 2; this run's own VmRSS peaked at 12,070,028 kB = 11.51 GiB);
+   min MemAvailable 6,226,612 kB = 5.94 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_133530.mp4 (60,132 B), 9 frames run_20261220_133530_*.png (320x576).
+   Frame-to-frame mean abs diff: avg 11.92 / 255 (min 7.73, max 19.22); channel std 85.7-87.0.
+   Frames 1, 3, 5, 7 opened: clear sunflower close-up. Yellow petals, a detailed brown seed center,
+   a green stem, and a soft green garden background; the petals and stem move a little (small sway).
+   Soft and oversaturated like a painting, same as the 8-step clip. Usable as a short vertical shot.
+
+4. Kept 8-step reel run (earlier, 2026-12-20): 320x576, 9 frames, 8 steps, cfg 5.0, warm server
+   Exit 0; 692 s (step 73.80 s/it); peak VmHWM 15,100,000 kB = 14.40 GiB; min MemAvailable 6.2 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_121429.mp4 (48,383 B), 9 frames run_20261220_121429_*.png.
+   Frame-to-frame mean abs diff: avg 7.41 / 255. Clear sunflower close-up, small sway.
+   6 steps is 140 s faster than 8 steps (552 s vs 692 s) with the same clear look; the sway is a bit larger.
+
+Verdict
+-------
+- 256x160, 5 frames with 4 steps, cfg 5.0 and with 6 steps, cfg 5.0 both gave blurry abstract blocks.
+- 320x576, 9 frames with 6 steps, cfg 5.0 gave a clear sunflower close-up, as clear as the 8-step clip.
+- draft preset now: 320x576, 9 frames, 6 steps, cfg 5.0 (tested clear, 552 s warm, 11.6 GiB peak).
+- standard preset now: 512x320, 5 frames, 8 steps, cfg 5.0 (same steps and cfg as reel; not run with the new values).
+- reel preset stays: 320x576, 9 frames, 8 steps, cfg 5.0.
+
+Other changes
+-------------
+- RAM warning text: "measured CPU peak RAM is 11.6 GiB (draft at 6 steps) to 14.4 GiB (reel at 8 steps)" (was 12.4 GiB draft).
+- --preset help text, README.md, EXAMPLES.md, RUN_ON_GPU.md updated.
+- test_run_options.sh: added dry-run and --emit-workflow checks for draft (320x576, 9 frames, 6 steps, cfg 5.0)
+  and standard (512x320, 5 frames, 8 steps, cfg 5.0) presets, and the new RAM warning text.
+
+Tests
+-----
+- bash ci_check.sh: 23 passed, 0 failed, CI CHECK PASSED, exit 0 (/tmp/ci_preset.log).
+- bash test_run_options.sh: 157 passed, 0 failed, TEST PASSED, exit 0 (/tmp/test_preset.log).
+- Server stopped after the runs; no ComfyUI server was running during the tests.
+
+Kept files (local only, gitignored)
+-----------------------------------
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_132252.mp4 (draft 4 steps, 256x160)
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_132916.mp4 (draft 6 steps, 256x160)
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_133530.mp4 (6 steps, 320x576, now the draft setting)
+- ComfyUI/output/wan_run/run_20261220_132252_*.png, run_20261220_132916_*.png, run_20261220_133530_*.png

@@ -499,7 +499,7 @@ bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval
   > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
 if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 for want in "Output check OK: 5 frames, all non-empty, none blank or frozen, MP4 decodes." "STATUS: success" "Batch summary:" \
-            "WARNING: low RAM:" "measured CPU peak RAM is 12.4 GiB (draft) to 14.4 GiB (reel at 8 steps)"; do
+            "WARNING: low RAM:" "measured CPU peak RAM is 11.6 GiB (draft at 6 steps) to 14.4 GiB (reel at 8 steps)"; do
   if grep -qF -- "$want" "$TMP/good-output.txt"; then ok "good-output output has: $want"; else bad "good-output output lacks: $want"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 done
 if grep -qE '^  1 +Good output prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/good-output.txt"; then
@@ -628,6 +628,52 @@ else
 fi
 run_fail "check-bad-preset" "Unknown --preset value" bash "$RUN" --dry-run --preset turbo
 
+# 7h-2. --preset draft (320x576, 9 frames, 6 steps, cfg 5.0) and --preset standard (512x320, 5 frames, 8 steps, cfg 5.0)
+run_step "dry-run-draft" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
+  --cpu --preset draft --manifest "$TMP/draft_dry.json"
+output_has "dry-run-draft" "Preset: draft (320x576, 9 frames, 6 step(s), cfg 5.0)"
+output_has "dry-run-draft" "Settings: 320x576, 9 frames, 6 steps, cfg 5.0, shift 5.0"
+run_step "dry-run-standard" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
+  --cpu --preset standard --manifest "$TMP/standard_dry.json"
+output_has "dry-run-standard" "Preset: standard (512x320, 5 frames, 8 step(s), cfg 5.0)"
+output_has "dry-run-standard" "Settings: 512x320, 5 frames, 8 steps, cfg 5.0, shift 5.0"
+emit_preset_check() {  # emit_preset_check NAME W H L STEPS CFG
+  local name="$1" w="$2" h="$3" l="$4" s="$5" c="$6"
+  if bash "$RUN" --emit-workflow "test_$name" --preset "$name" > "$TMP/wf_$name.json" 2> "$TMP/wf_$name.err"; then
+    if OUT="$(python3 - "$TMP/wf_$name.json" "$w" "$h" "$l" "$s" "$c" <<'PYEOF' 2>&1
+import json, sys
+wf = json.load(open(sys.argv[1]))
+w, h, l, s, c = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), float(sys.argv[6])
+bad = 0
+lat = [n for n in wf.values() if n["class_type"] == "Wan22ImageToVideoLatent"]
+ks = [n for n in wf.values() if n["class_type"] == "KSampler"]
+if len(lat) != 1:
+    print("expected one latent node"); bad += 1
+else:
+    i = lat[0]["inputs"]
+    if (i["width"], i["height"], i["length"]) != (w, h, l):
+        print(f"latent is {i['width']}x{i['height']}, {i['length']} frames; expected {w}x{h}, {l} frames"); bad += 1
+if len(ks) != 1:
+    print("expected one KSampler node"); bad += 1
+else:
+    i = ks[0]["inputs"]
+    if i["steps"] != s or abs(float(i["cfg"]) - c) > 1e-9:
+        print(f"KSampler has {i['steps']} step(s), cfg {i['cfg']}; expected {s} steps, cfg {c}"); bad += 1
+sys.exit(1 if bad else 0)
+PYEOF
+)"; then
+      ok "--emit-workflow --preset $name ($w x $h, $l frames, $s steps, cfg $c)"
+    else
+      bad "--emit-workflow --preset $name: $OUT"
+    fi
+  else
+    bad "--emit-workflow --preset $name: command failed"
+    sed 's/^/    /' "$TMP/wf_$name.err"
+  fi
+}
+emit_preset_check draft 320 576 9 6 5.0
+emit_preset_check standard 512 320 5 8 5.0
+
 # 7i. Poll timeout and retries: a dead server fails fast, a network error is retried
 run_step "dry-run-poll" "Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)" \
   bash "$RUN" --dry-run --cpu --preset draft --manifest "$TMP/poll_dry.json"
@@ -678,7 +724,7 @@ fi
 output_has "dry-run-ram" "GiB available of "
 run_step "dry-run-ram-warn" "WARNING: low RAM:" bash "$RUN" --dry-run --cpu --preset reel \
   --ram-warn-gb 9999 --manifest "$TMP/ram_dry.json"
-output_has "dry-run-ram-warn" "measured CPU peak RAM is 12.4 GiB (draft) to 14.4 GiB (reel at 8 steps)"
+output_has "dry-run-ram-warn" "measured CPU peak RAM is 11.6 GiB (draft at 6 steps) to 14.4 GiB (reel at 8 steps)"
 run_step "dry-run-ram-off" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run --cpu --preset reel \
   --ram-warn-gb 0 --manifest "$TMP/ram_dry.json"
 if grep -qF "RAM: " "$TMP/dry-run-ram-off.txt" || grep -qF "WARNING: low RAM:" "$TMP/dry-run-ram-off.txt"; then

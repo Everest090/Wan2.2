@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (149 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (157 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 
 # light CI check (shell syntax, --dry-run, --emit-workflow; needs no weights, ComfyUI, or venv)
@@ -30,13 +30,13 @@ Prints the size, settings, and planned job lines, then exits. No setup, no serve
 
 ## CPU presets
 
-These presets use the settings from measured benchmark rows. All three use cfg 1.0 (one pass per step), like the benchmark. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
+All three presets use cfg 5.0 (the model config value; the config recommends 50 steps) and 6 or 8 steps, so the subject is visible. The first presets used 1 step, cfg 1.0, which gave a blurry picture. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
 
 | Preset | Size | Frames | Steps | cfg | Measured row |
 |---|---|---|---|---|---|
-| `draft` | 256×160 | 5 | 1 | 1.0 | 156–221 s cold; 131 s cold → 70 s warm second job (2026-12-20) |
-| `standard` | 512×320 | 5 | 1 | 1.0 | 88–98 s warm benchmark; 161 s cold → 131 s warm second job (2026-12-20); 69.22 s step, 13.78 GiB peak RAM (2026-12-20) |
-| `reel` | 320×576 | 9 | 8 | 5.0 | 692 s on a warm server, 73.80 s step, 14.40 GiB peak RAM (2026-12-20, 8 steps); 271 s and 12.42 GiB peak with the old 1-step default; vertical, close to 9:16 |
+| `draft` | 320×576 | 9 | 6 | 5.0 | 552 s on a warm reused server, 74.81 s step, 11.6 GiB peak server RAM (2026-12-20, sunflower prompt): clear sunflower close-up, same look as `reel` and 140 s faster |
+| `standard` | 512×320 | 5 | 8 | 5.0 | not run with the new values yet; same 8 steps and cfg 5.0 as `reel`, fewer pixels (512×320 vs 320×576) and 5 frames instead of 9 |
+| `reel` | 320×576 | 9 | 8 | 5.0 | 692 s on a warm server, 73.80 s step, 14.40 GiB peak RAM (2026-12-20, 8 steps): clear sunflower close-up; vertical, close to 9:16 |
 
 A preset sets width and height, so it takes priority over the size from `--image`. Pass `--width` or `--height` to change one side.
 
@@ -57,6 +57,8 @@ A bad preset name exits 2 with `Unknown --preset value`. `--self-test` checks th
 
 Measured on CPU on 2026-12-20 with `--keep-server`: for `draft`, job 1 on a new server took 131 s and job 2 on the same server took 70 s (ComfyUI prompt time 123.40 s and 61.64 s). For `standard`, job 1 on a new server took 161 s and job 2 on the same server took 131 s (159.40 s and 123.95 s). All four runs used 5 frames, 1 step, cfg 1.0, and seed 42. A later `standard` run on 2026-12-20 (same 512×320, 5 frames, 1 step, cfg 1.0, seed 42) measured 69.22 s for its one step, 509.83 s of ComfyUI prompt time (512 s script time), and 13.78 GiB peak server RAM (VmHWM): the server process reached 14,448,028 kB resident on this 15.6 GiB RAM VM. That session was slower and busier than the others (earlier standard steps were 31.86 s and 35.40 s, and the 2026-12-19 benchmark step was 41.5 s with a 11.9 GiB peak), so times and peak RAM vary between sessions.
 
+After the preset fix on 2026-12-20 (all four runs below used the sunflower prompt, seed 42, on this 15.6 GiB RAM 4-vCPU VM; peak RAM is server VmHWM from `/proc/<pid>/status`). `draft` first ran at 256×160, 5 frames with 4 steps, cfg 5.0 on a cold server: exit 0, 271 s (34.94 s step), 10.38 GiB peak server RAM, 5 frames and a 17,591-byte MP4 (`wan2.2_ti2v_5b_run_20261220_132252.mp4`); I opened frames 1, 3, and 5: abstract yellow and green blocks, no flower. Raising only the steps to 6 at 256×160, 5 frames, cfg 5.0 on a cold server (kept running) took 311 s (33.41 s step), peaked at 11.60 GiB, and wrote 5 frames and a 21,093-byte MP4 (`wan2.2_ti2v_5b_run_20261220_132916.mp4`); frames 1, 3, and 5 were still abstract yellow and olive blocks with no flower. So 256×160 did not give a clear picture at 4 or 6 steps. `draft` now uses 320×576, 9 frames, 6 steps, cfg 5.0 (the `reel` size at 6 steps). A real run with those settings (`--preset reel --steps 6`, cfg 5.0, warm reused server) exited 0 in 552 s (74.81 s step), with 11.6 GiB peak server RAM (VmHWM 12,161,944 kB, already reached by the earlier 6-step run on the same server; the run's own VmRSS peaked at 12,070,028 kB = 11.51 GiB) and 5.9 GiB lowest free RAM; it wrote 9 frames and a 60,132-byte MP4 (`wan2.2_ti2v_5b_run_20261220_133530.mp4`). I opened frames 1, 3, 5, and 7: a clear sunflower close-up with yellow petals, a detailed brown seed center, a stem, and a soft green background. It looks as clear as the 8-step clip and is 140 s faster (552 s vs 692 s); the sway is a little larger (mean frame-to-frame pixel difference 11.92 of 255 vs 7.41). `standard` (512×320, 5 frames, 8 steps, cfg 5.0) was not run with the new values.
+
 `reel` ran on CPU on 2026-12-20 (cold server, 320×576, 9 frames, 1 step, cfg 1.0, seed 42). The first run (ball prompt): exit 0, 271 s script time (ComfyUI prompt 263.54 s, step 51.42 s), 12.42 GiB peak server RAM (VmHWM 13,027,264 kB), 9 non-empty PNG frames, and a decodable 320×576 MP4. The second run used a real prompt (`A yellow sunflower sways in a gentle breeze in a sunny garden, close-up.`): exit 0, 332 s script time (prompt 327.35 s, step 48.69 s), 12.23 GiB peak server RAM (VmHWM 12,824,980 kB), 9 frames and a 53,458-byte MP4, and it passed the blank/frozen check (`Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.`). The clip is 0.375 s at 24 fps. I opened frames 1, 5, and 9: they are a soft yellow-green blur with no recognizable sunflower, so the clip is not usable as a finished shot. That 1-step default was the cause (no value was clamped; the model config recommends 50 steps, cfg 5.0). The preset now uses 8 steps, cfg 5.0. With the same prompt, 4 steps and cfg 1.0 (362 s, 14.27 GiB peak) gave an abstract yellow/olive texture with no flower, and 8 steps and cfg 5.0 (692 s on the warm server, 73.80 s step, 14.40 GiB peak) gave a recognizable sunflower close-up: yellow petals, a brown and orange seed center, a stem, and a soft green garden background. I opened frames 1, 3, 5, 7, and 9: the flower head is clear, the image is soft and oversaturated like a painting, and the petals and stem shift a little between frames (small sway; mean frame-to-frame pixel difference about 7.4 of 255). It is usable as a short vertical shot of a sunflower, but not as a sharp, photoreal or long clip. The MP4 and its 9 frames are kept on disk (`wan2.2_ti2v_5b_run_20261220_121429.mp4`; the old 1-step clip is `wan2.2_ti2v_5b_run_20261220_024249.mp4`). 320×576 is 5:9, close to 9:16; exact 9:16 with multiples of 32 would be 288×512 (not run yet).
 
 ## Small CPU run
@@ -69,7 +71,7 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu \
   --width 256 --height 160 --length 5 --steps 1
 ```
 
-On CPU with the default cfg 5.0, this is slower than `--preset draft` (cfg 1.0).
+This example uses 1 step, so the picture is a blur. Use `--preset draft` (6 steps, cfg 5.0) for a clear clip.
 
 Frames go to `ComfyUI/output/wan_run/`. The MP4 is written next to the script as `wan2.2_ti2v_5b_run_<time>.mp4`. Each job also saves its own ComfyUI server log to `run_attempt_artifacts/run_logs/<run name>.log` (ignored by git).
 
@@ -168,7 +170,7 @@ Before the server starts (and in `--dry-run`), the script prints one RAM line:
 RAM: 14.8 GiB available of 15.6 GiB total (warning limit 14 GiB).
 ```
 
-If available RAM is below the limit (default 14 GiB), it prints a `WARNING: low RAM:` line that names the measured CPU peaks (12.4 GiB for `draft`, 14.4 GiB for `reel` at 8 steps). The warning does not stop the run. Set the limit with `--ram-warn-gb F`; `0` turns the warning off. The check reads `/proc/meminfo`, so it prints nothing on systems without it.
+If available RAM is below the limit (default 14 GiB), it prints a `WARNING: low RAM:` line that names the measured CPU peaks (11.6 GiB for `draft` at 6 steps, 14.4 GiB for `reel` at 8 steps). The warning does not stop the run. Set the limit with `--ram-warn-gb F`; `0` turns the warning off. The check reads `/proc/meminfo`, so it prints nothing on systems without it.
 
 ## Clean up old outputs
 
@@ -212,7 +214,7 @@ pgrep -af 'main\.py --listen'
 # kill <pid>
 ```
 
-Reusing the server skips the model load. On 2026-12-20 a warm second job took 70 s with `--preset draft` (131 s cold) and 131 s with `--preset standard` (161 s cold). For a batch, `--keep-server` is not needed: one server serves all jobs of the batch.
+Reusing the server skips the model load. On 2026-12-20, with the first 1-step, cfg 1.0 presets, a warm second job took 70 s with `--preset draft` (131 s cold) and 131 s with `--preset standard` (161 s cold). With the new 6-step `draft` and 8-step `standard` presets, sampling takes longer; reuse still saves the model load. For a batch, `--keep-server` is not needed: one server serves all jobs of the batch.
 
 ## Install only, verify, then remove
 
@@ -250,9 +252,9 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 ## Known limits and out of scope
 
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
-- CPU runs are small (`draft` is 256×160 with 5 frames and 1 step, `standard` is 512×320 with 5 frames and 1 step, and `reel` is 320×576 with 9 frames, 8 steps, cfg 5.0; the benchmark went up to 768×480, 5 frames, 1 step). The longest CPU run is `reel` at 8 steps: 692 s on a warm server, 14.4 GiB peak RAM. The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
+- CPU runs are small (`draft` is 320×576 with 9 frames, 6 steps, cfg 5.0; `standard` is 512×320 with 5 frames, 8 steps, cfg 5.0; `reel` is 320×576 with 9 frames, 8 steps, cfg 5.0; the benchmark went up to 768×480, 5 frames, 1 step). The longest CPU run is `reel` at 8 steps: 692 s on a warm server, 14.4 GiB peak RAM; `draft` at 6 steps took 552 s on a warm server with 11.6 GiB peak RAM. The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) was run for real once on CPU: a 100×50 PNG gave 96×64 (5 frames, 1 step, cfg 1.0, exit 0, 121 s, valid 96×64 MP4). The large example image (832×1104 -> 832×1120) was checked by `--self-test` and `--emit-workflow` only, not run.
-- Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). The `reel` preset ran for real on CPU twice on 2026-12-20: 320×576, 9 frames, exit 0, 271 s and 12.42 GiB peak RAM (ball prompt), then 332 s and 12.23 GiB peak RAM (sunflower prompt), 9 frames and a 320×576 MP4 (0.375 s) each. The 1-step sunflower clip passed the output check but looks like a soft yellow-green blur, so it was not usable. After the preset fix, the same prompt with 4 steps and cfg 1.0 (362 s, 14.27 GiB peak) gave an abstract yellow/olive texture with no flower, and with 8 steps and cfg 5.0 (692 s on the warm server, 14.40 GiB peak) gave a recognizable sunflower close-up with small sway; the image is soft and oversaturated, and the clip is 0.375 s (`run_attempt_artifacts/reel_more_steps_20261220.txt`). All three presets pass `--dry-run`, `--emit-workflow`, and `--self-test`.
+- Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). The `reel` preset ran for real on CPU twice on 2026-12-20: 320×576, 9 frames, exit 0, 271 s and 12.42 GiB peak RAM (ball prompt), then 332 s and 12.23 GiB peak RAM (sunflower prompt), 9 frames and a 320×576 MP4 (0.375 s) each. The 1-step sunflower clip passed the output check but looks like a soft yellow-green blur, so it was not usable. After that preset fix, the same prompt with 4 steps and cfg 1.0 (362 s, 14.27 GiB peak) gave an abstract yellow/olive texture with no flower, and with 8 steps and cfg 5.0 (692 s on the warm server, 14.40 GiB peak) gave a recognizable sunflower close-up with small sway; the image is soft and oversaturated, and the clip is 0.375 s (`run_attempt_artifacts/reel_more_steps_20261220.txt`). In the next fix on 2026-12-20, `draft` ran twice at its old 256×160 size: 4 steps, cfg 5.0 (271 s, 10.38 GiB peak) and 6 steps, cfg 5.0 (311 s, 11.60 GiB peak). Both wrote blurry abstract blocks with no flower. `draft` now uses 320×576, 9 frames, 6 steps, cfg 5.0: a real run (`--preset reel --steps 6`, warm server) took 552 s, peaked at 11.6 GiB server RAM, and gave a clear sunflower close-up as good as the 8-step clip. `standard` is 512×320, 5 frames, 8 steps, cfg 5.0 and was not run with the new values. All three presets pass `--dry-run`, `--emit-workflow`, and `--self-test` (`run_attempt_artifacts/draft_standard_presets_20261220.txt`).
 - Output verification is tested on CPU and with a stub: the 0-frame, broken-MP4, blank-frame, and frozen-frame cases run against a mock ComfyUI stub, not a real failing ComfyUI run. One real CPU run passed the frame-count and MP4 check (5 non-empty frames, decodable MP4); the blank/frozen check is newer and was run on a real CPU clip in the 2026-12-20 vertical clip run (see `RUN_ATTEMPT.md`). The blank/frozen check catches flat frames and fully frozen clips only, not short freezes or near-identical frames.
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
