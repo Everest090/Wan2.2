@@ -7,6 +7,7 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 2
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
+#   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel   # vertical 9:16-style
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --seeds 42,7,123
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --manifest my_batch.json
 #   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
@@ -67,8 +68,9 @@ usage() {
   cat <<'EOF'
 Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
-  --preset NAME        CPU preset: draft (256x160, 5 frames, 1 step, cfg 1.0) or
-                       standard (512x320, 5 frames, 1 step, cfg 1.0). Explicit
+  --preset NAME        CPU preset: draft (256x160, 5 frames, 1 step, cfg 1.0),
+                       standard (512x320, 5 frames, 1 step, cfg 1.0), or reel
+                       (320x576, 9 frames, 1 step, cfg 1.0; vertical). Explicit
                        --width/--height/--length/--steps/--cfg values override it.
   --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
   --negative TEXT      Negative prompt (default: empty)
@@ -152,7 +154,8 @@ if [ -n "$PRESET" ]; then
   case "$PRESET" in
     draft)    P_W=256; P_H=160; P_L=5; P_S=1; P_C=1.0 ;;
     standard) P_W=512; P_H=320; P_L=5; P_S=1; P_C=1.0 ;;
-    *) echo "Unknown --preset value: '$PRESET' (use draft or standard)" >&2; exit 2 ;;
+    reel)     P_W=320; P_H=576; P_L=9; P_S=1; P_C=1.0 ;;
+    *) echo "Unknown --preset value: '$PRESET' (use draft, standard, or reel)" >&2; exit 2 ;;
   esac
   if [ "$WIDTH_SET" = "0" ]; then WIDTH="$P_W"; WIDTH_SET=1; fi
   if [ "$HEIGHT_SET" = "0" ]; then HEIGHT="$P_H"; HEIGHT_SET=1; fi

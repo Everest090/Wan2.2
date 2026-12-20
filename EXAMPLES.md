@@ -27,18 +27,20 @@ Prints the size, settings, and planned job lines, then exits. No setup, no serve
 
 ## CPU presets
 
-These presets use the settings from measured benchmark rows. Both use cfg 1.0 (one pass per step), like the benchmark. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
+These presets use the settings from measured benchmark rows. All three use cfg 1.0 (one pass per step), like the benchmark. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
 
 | Preset | Size | Frames | Steps | cfg | Measured row |
 |---|---|---|---|---|---|
 | `draft` | 256×160 | 5 | 1 | 1.0 | 156–221 s cold; 131 s cold → 70 s warm second job (2026-12-20) |
 | `standard` | 512×320 | 5 | 1 | 1.0 | 88–98 s warm benchmark; 161 s cold → 131 s warm second job (2026-12-20); 69.22 s step, 13.78 GiB peak RAM (2026-12-20) |
+| `reel` | 320×576 | 9 | 1 | 1.0 | 271 s cold, 51.42 s step, 12.42 GiB peak RAM (2026-12-20); vertical, close to 9:16 |
 
 A preset sets width and height, so it takes priority over the size from `--image`. Pass `--width` or `--height` to change one side.
 
 ```sh
 bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
 bash Wan2.2/run_gguf_comfyui.sh --cpu --preset standard
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel
 
 # inspect or verify without a server
 bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset draft
@@ -51,6 +53,8 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset standard --width 768 --
 A bad preset name exits 2 with `Unknown --preset value`. `--self-test` checks that the workflow has the preset size, frame count, steps, and cfg.
 
 Measured on CPU on 2026-12-20 with `--keep-server`: for `draft`, job 1 on a new server took 131 s and job 2 on the same server took 70 s (ComfyUI prompt time 123.40 s and 61.64 s). For `standard`, job 1 on a new server took 161 s and job 2 on the same server took 131 s (159.40 s and 123.95 s). All four runs used 5 frames, 1 step, cfg 1.0, and seed 42. A later `standard` run on 2026-12-20 (same 512×320, 5 frames, 1 step, cfg 1.0, seed 42) measured 69.22 s for its one step, 509.83 s of ComfyUI prompt time (512 s script time), and 13.78 GiB peak server RAM (VmHWM): the server process reached 14,448,028 kB resident on this 15.6 GiB RAM VM. That session was slower and busier than the others (earlier standard steps were 31.86 s and 35.40 s, and the 2026-12-19 benchmark step was 41.5 s with a 11.9 GiB peak), so times and peak RAM vary between sessions.
+
+`reel` ran once on CPU on 2026-12-20 (cold server, 320×576, 9 frames, 1 step, cfg 1.0, seed 42): exit 0, 271 s script time (ComfyUI prompt 263.54 s, step 51.42 s), 12.42 GiB peak server RAM (VmHWM 13,027,264 kB), 9 non-empty PNG frames, and a decodable 320×576 MP4. The clip is 0.375 s at 24 fps. 320×576 is 5:9, close to 9:16; exact 9:16 with multiples of 32 would be 288×512 (not run yet).
 
 ## Small CPU run
 
@@ -204,9 +208,9 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 ## Known limits and out of scope
 
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
-- CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
+- CPU runs are small (the presets are 256×160 or 512×320 with 5 frames, and 320×576 with 9 frames for `reel`, all 1 step; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) was run for real once on CPU: a 100×50 PNG gave 96×64 (5 frames, 1 step, cfg 1.0, exit 0, 121 s, valid 96×64 MP4). The large example image (832×1104 -> 832×1120) was checked by `--self-test` and `--emit-workflow` only, not run.
-- Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). Both pass `--dry-run`, `--emit-workflow`, and `--self-test`.
+- Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). The `reel` preset ran once for real on CPU on 2026-12-20: 320×576, 9 frames, exit 0, 271 s, 12.42 GiB peak RAM, 9 frames and a 320×576 MP4 (0.375 s). All three presets pass `--dry-run`, `--emit-workflow`, and `--self-test`.
 - Output verification is tested on CPU and with a stub: the 0-frame and broken-MP4 cases run against a mock ComfyUI stub, not a real failing ComfyUI run. One real CPU run passed the new check (5 non-empty frames, decodable MP4).
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.

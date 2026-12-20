@@ -1,0 +1,106 @@
+Vertical reel preset CPU run (2026-12-20)
+
+Preset added: reel = 320x576, 9 frames, 1 step, cfg 1.0 (shift 5.0 default).
+320x576 is a vertical 9:16-style size using multiples of 32 (exact 9:16 in
+multiples of 32 would be 288x512; 320x576 is 5:9, close to 9:16 and easy to
+crop or scale in the edit).
+Machine: 4 vCPU Freebuff VM, 15.6 GiB total RAM (MemTotal 16,371,860 kB; ComfyUI log:
+"Total VRAM 15988 MB, total RAM 15988 MB", "Device: cpu"), CPU mode, port 8192.
+Command (from the workspace root):
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset reel \
+    --manifest /tmp/reel_real.json --prompt "A red ball bounces on a wooden table."
+Seed 42, 9 frames (0.375 s at 24 fps), 1 step, cfg 1.0, shift 5.0.
+
+Dry run first (no setup, no server, no files):
+  Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)
+  Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0, port 8188
+  Jobs: 1 prompt(s) x 1 seed(s) = 1 run(s)
+  Dry run complete. Nothing was changed.
+
+Real run result (single run, cold server; --keep-server only so /proc could be read after):
+  Exit code: 0
+  Script batch summary Time: 271 s (manifest seconds: 271; created 01:21:37Z, updated 01:26:16Z)
+  ComfyUI server log: [INFO] Prompt executed in 263.54 seconds
+  Step time (ComfyUI progress bar): 100%|...| 1/1 [00:51<00:00, 51.42s/it]
+    (one step total, so 51.42 s is both the step time and the average per step)
+  Frame count: 9 PNG frames in ComfyUI/output/wan_run/run_20261220_012145_*.png, all non-empty
+  Output check: "Output check OK: 9 frames, all non-empty, MP4 decodes."
+  MP4: wan2.2_ti2v_5b_run_20261220_012145.mp4, 43,034 bytes
+       sha256 12819f0a37199021604f5b1a5efe9481e49395860f4b6fcceb09fc71ef1cca8a
+       ffmpeg (venv imageio-ffmpeg 9.0.2) decode to null: 9 frames, 320x576, 24 fps, 0.375 s
+  Manifest: settings width=320, height=576, length=9, steps=1, cfg=1.0, shift=5.0,
+            negative="", image=""; job 1 status finished, frames 9, seconds 271, mp4 path recorded
+
+Peak RAM (server process PID 12775, from /proc/12775/status):
+  Final VmHWM (peak resident set): 13,027,264 kB = 12.42 GiB (13.03 GB)
+  Final VmRSS (resident after the job): 9,235,004 kB = 8.81 GiB
+  VmPeak (virtual size peak, not RAM): 23,386,868 kB
+  Sampled VmHWM during the run:
+    ~90 s:  12,979,872 kB = 12.38 GiB (diffusion step starting)
+    ~200 s: 13,027,264 kB = 12.42 GiB (decoding)
+    final:  13,027,264 kB = 12.42 GiB
+  MemAvailable at ~200 s (VAE decode): 7,624,200 kB.
+  ComfyUI loaded sizes: text encoder 6419.48 MB, Wan2.2 (WAN22) 3358.02 MB,
+  VAE 2688.17 MB ("loaded completely; full load: True" each).
+  Peak RAM stayed under the 15.6 GiB total RAM; no out-of-memory kill.
+
+Verdict: a vertical 320x576, 9-frame clip works on CPU at 1 step and cfg 1.0.
+It took 271 s script time (263.54 s prompt time) and 12.42 GiB peak server RSS,
+with no out-of-memory kill. The clip is 0.375 s long at 24 fps, so it is short;
+slow it or repeat it in the edit, or raise --steps or --length (not tested;
+time and memory grow with both). The draft and standard presets are 5 frames
+(0.2 s); reel is the first longer preset and the first vertical one. For exact
+9:16, use --width 288 --height 512 (multiples of 32; not run yet); 320x576 is
+5:9 and needs only a small crop or scale to 1080x1920.
+
+Comparison: the 2026-12-19 benchmark 9-frame row at 256x160 was 55.50 s prompt
+total (28.6 s step) and 10.0 GiB peak (warm). Reel is 320x576 with 9 frames
+(4.5x the pixels and 1.8x the frames of the 256x160 5-frame rows) and measured
+263.54 s prompt, 51.42 s step, and 12.42 GiB peak in a slower session.
+
+Cleanup: server stopped with kill -TERM 12775; after_stop_8192=000; no
+main.py --listen process remained. Removed the test MP4, the 9 frame PNGs, and
+the job log. The manifest stayed in /tmp.
+
+Console (key lines):
+[wan-run] Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0, seed 42
+SUBMITTED: 8184013a-755d-4b33-94ce-2ca33d776398
+...
+STATUS: success
+OUTPUTS: 9 frames
+[wan-run] Done. 9 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261220_012145_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_012145.mp4
+[wan-run] Output check OK: 9 frames, all non-empty, MP4 decodes.
+[wan-run] Batch summary:
+  1    A red ball bounces on a wooden table.             42      9       .../wan2.2_ti2v_5b_run_20261220_012145.mp4  271s
+
+Server log (key lines):
+[INFO] Total VRAM 15988 MB, total RAM 15988 MB
+[INFO] Device: cpu
+[INFO] loaded completely;  6419.48 MB loaded, full load: True
+[INFO] loaded completely;  3358.02 MB loaded, full load: True
+  0%|          | 0/1 [00:00<?, ?it/s]
+100%|██████████| 1/1 [00:51<00:00, 51.42s/it]
+100%|██████████| 1/1 [00:51<00:00, 51.42s/it]
+[INFO] loaded completely;  2688.17 MB loaded, full load: True
+[INFO] Prompt executed in 263.54 seconds
+
+=== 2. bash Wan2.2/test_run_options.sh (reel preset checks and result) ===
+[test-all] OK   dry-run-reel (exit 0, output has: Dry run complete. Nothing was changed.)
+[test-all] OK   dry-run-reel output has: Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)
+[test-all] OK   dry-run-reel output has: Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0
+[test-all] OK   dry-run-reel: no manifest file was written
+[test-all] OK   --emit-workflow --preset reel (320x576, 9 frames, 1 step, cfg 1.0)
+[test-all] OK   check-bad-preset (exit 2, output has: Unknown --preset value)
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+[test-all] OK   self-test-missing-prompt-file (exit 1, output has: FAIL prompt-file)
+[test-all] OK   setup-only (exit 0, output has: Setup only:)
+[test-all] OK   cleanup-dry-run (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   cleanup-dry-run-port (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   server: no ComfyUI server is running after the checks
+[test-all] 78 passed, 0 failed
+[test-all] TEST PASSED
+
+Full suite: [test-all] 78 passed, 0 failed, [test-all] TEST PASSED

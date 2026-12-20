@@ -550,6 +550,48 @@ EOF
 fi
 cleanup_new_outputs
 
+# 7h. --preset reel (vertical 320x576, 9 frames, 1 step, cfg 1.0) and a bad preset name
+run_step "dry-run-reel" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
+  --cpu --preset reel --manifest "$TMP/reel_dry.json"
+output_has "dry-run-reel" "Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)"
+output_has "dry-run-reel" "Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0"
+if [ ! -e "$TMP/reel_dry.json" ]; then
+  ok "dry-run-reel: no manifest file was written"
+else
+  bad "dry-run-reel: wrote $TMP/reel_dry.json during a dry run"
+fi
+if bash "$RUN" --emit-workflow test_reel --preset reel > "$TMP/wf_reel.json" 2> "$TMP/wf_reel.err"; then
+  if OUT="$(python3 - "$TMP/wf_reel.json" <<'PYEOF' 2>&1
+import json, sys
+wf = json.load(open(sys.argv[1]))
+bad = 0
+lat = [n for n in wf.values() if n["class_type"] == "Wan22ImageToVideoLatent"]
+ks = [n for n in wf.values() if n["class_type"] == "KSampler"]
+if len(lat) != 1:
+    print("expected one latent node"); bad += 1
+else:
+    i = lat[0]["inputs"]
+    if (i["width"], i["height"], i["length"]) != (320, 576, 9):
+        print(f"latent is {i['width']}x{i['height']}, {i['length']} frames; expected 320x576, 9 frames"); bad += 1
+if len(ks) != 1:
+    print("expected one KSampler node"); bad += 1
+else:
+    i = ks[0]["inputs"]
+    if i["steps"] != 1 or abs(float(i["cfg"]) - 1.0) > 1e-9:
+        print(f"KSampler has {i['steps']} step(s), cfg {i['cfg']}; expected 1 step, cfg 1.0"); bad += 1
+sys.exit(1 if bad else 0)
+PYEOF
+)"; then
+    ok "--emit-workflow --preset reel (320x576, 9 frames, 1 step, cfg 1.0)"
+  else
+    bad "--emit-workflow --preset reel: $OUT"
+  fi
+else
+  bad "--emit-workflow --preset reel: command failed"
+  sed 's/^/    /' "$TMP/wf_reel.err"
+fi
+run_fail "check-bad-preset" "Unknown --preset value" bash "$RUN" --dry-run --preset turbo
+
 # 8. Bad input fails without a server
 run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"
 run_fail "self-test-missing-prompt-file" "FAIL prompt-file" bash "$RUN" --self-test --prompt-file "$TMP/missing.txt"
