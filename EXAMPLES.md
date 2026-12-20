@@ -75,7 +75,13 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --image examples/i2v_input.JPG \
   --width 256 --height 160 --length 5 --steps 1
 ```
 
-Use `--width 256 --height 160` on CPU: without them, an 832×1104 image gives 832×1120, which is too slow on CPU.
+Use `--width 256 --height 160` with the example image on CPU: without them, an 832×1104 image gives 832×1120, which is too slow on CPU. A small image works without `--width`/`--height`. On 2026-12-20 a 100×50 PNG gave 96×64, and a real CPU run with `--image` and no `--width`/`--height` (`--length 5 --steps 1 --cfg 1.0`) exited 0 in 121 s and wrote 5 frames and a 96×64 MP4.
+
+```sh
+# small start image, size taken from the image (100x50 -> 96x64)
+bash Wan2.2/run_gguf_comfyui.sh --cpu --image /path/to/small.png \
+  --length 5 --steps 1 --cfg 1.0
+```
 
 ## Batch: several prompts and seeds
 
@@ -197,7 +203,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
-- The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
+- The size taken from an image (`--image` without `--width`/`--height`) was run for real once on CPU: a 100×50 PNG gave 96×64 (5 frames, 1 step, cfg 1.0, exit 0, 121 s, valid 96×64 MP4). The large example image (832×1104 -> 832×1120) was checked by `--self-test` and `--emit-workflow` only, not run.
 - Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. Both pass `--dry-run`, `--emit-workflow`, and `--self-test`.
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
