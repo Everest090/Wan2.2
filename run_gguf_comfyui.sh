@@ -1268,6 +1268,7 @@ PYEOF
 
   # ---------- 8b. verify the output before marking the job finished ----------
   # Pass only when the expected number of PNG frames exists, no frame is empty,
+  # no frame is flat (blank or gray), the frames are not all identical (frozen),
   # and the MP4 exists and decodes with ffmpeg.
   local empty_frames verify_err=""
   empty_frames=$(find "$out_dir" -maxdepth 1 -name "${run_base}_*.png" -size 0 2>/dev/null | wc -l | tr -d ' ')
@@ -1275,18 +1276,58 @@ PYEOF
     verify_err="expected $LENGTH PNG frame(s), found $frames"
   elif [ "$empty_frames" -ne 0 ]; then
     verify_err="$empty_frames PNG frame file(s) are empty"
-  elif [ ! -s "$mp4" ]; then
-    verify_err="MP4 file is missing or empty: $mp4"
-  elif [ -z "$ffmpeg" ] || [ ! -x "$ffmpeg" ]; then
-    verify_err="cannot decode the MP4: ffmpeg not found"
-  elif ! "$ffmpeg" -v error -xerror -i "$mp4" -f null - >/dev/null 2>&1; then
-    verify_err="MP4 does not decode with ffmpeg: $mp4"
+  fi
+  # Blank (flat) and frozen (all frames identical) frame check. Needs Pillow, which
+  # the ComfyUI venv has; if Pillow is missing the check is skipped with a warning.
+  if [ -z "$verify_err" ]; then
+    local frame_err
+    if ! frame_err="$(WAN_FRAMES_DIR="$out_dir" WAN_FRAME_PREFIX="${run_base}_" python - <<'PYEOF'
+import glob, hashlib, os, sys
+try:
+    from PIL import Image
+except Exception as exc:
+    print(f"warning: Pillow not available ({exc}); blank/frozen frame check skipped", file=sys.stderr)
+    sys.exit(0)
+paths = sorted(glob.glob(os.path.join(os.environ["WAN_FRAMES_DIR"], os.environ["WAN_FRAME_PREFIX"] + "*.png")))
+BLANK_RANGE = 8  # RGB pixel range (0-255) under this = flat, blank, or gray frame
+sigs = []
+for path in paths:
+    try:
+        with Image.open(path) as im:
+            rgb = im.convert("RGB")
+            ext = rgb.getextrema()
+            lo = min(c[0] for c in ext)
+            hi = max(c[1] for c in ext)
+            sig = hashlib.sha256(rgb.tobytes()).hexdigest()
+    except Exception as exc:
+        print(f"frame {os.path.basename(path)} cannot be read: {type(exc).__name__}: {exc}")
+        sys.exit(0)
+    if hi - lo < BLANK_RANGE:
+        print(f"frame {os.path.basename(path)} is blank or flat gray (pixel range {hi - lo})")
+        sys.exit(0)
+    sigs.append(sig)
+if len(sigs) > 1 and all(s == sigs[0] for s in sigs[1:]):
+    print(f"all {len(sigs)} frames are identical (frozen video: no frame differs from frame 1)")
+PYEOF
+)"; then
+      frame_err="frame content check could not run"
+    fi
+    if [ -n "$frame_err" ]; then verify_err="$frame_err"; fi
+  fi
+  if [ -z "$verify_err" ]; then
+    if [ ! -s "$mp4" ]; then
+      verify_err="MP4 file is missing or empty: $mp4"
+    elif [ -z "$ffmpeg" ] || [ ! -x "$ffmpeg" ]; then
+      verify_err="cannot decode the MP4: ffmpeg not found"
+    elif ! "$ffmpeg" -v error -xerror -i "$mp4" -f null - >/dev/null 2>&1; then
+      verify_err="MP4 does not decode with ffmpeg: $mp4"
+    fi
   fi
   if [ -n "$verify_err" ]; then
     finish_failed_job "$frames" "$verify_err"
     return 1
   fi
-  log "Output check OK: $frames frames, all non-empty, MP4 decodes."
+  log "Output check OK: $frames frames, all non-empty, none blank or frozen, MP4 decodes."
 
   # Record this job in the manifest and in the summary table printed after the run.
   t_end="$(date +%s)"

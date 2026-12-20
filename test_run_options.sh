@@ -316,16 +316,21 @@ port, mode, comfy = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 state = {"n": 0, "ready_at": 0.0}
 SERVER_LOG = os.path.join(os.path.dirname(comfy), "Wan2.2", "comfyui_server.log")
 
-def make_png(w=32, h=32):
-    raw = (b"\x00" + bytes((200, 60, 40)) * w) * h
+def make_png(idx=0, flat=False, w=32, h=32):
+    if flat:
+        px = bytes((128, 128, 128))
+    else:
+        px = bytes((60 + (idx * 37) % 150, 40 + (idx * 23) % 150, 200 - (idx * 29) % 150))
+    raw = (b"\x00" + px * w) * h
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
-PNG = make_png()
+PNG_FLAT = make_png(flat=True)
+PNG_FROZEN = make_png(1)
 
-def write_frames(prompt):
+def write_frames(prompt, kind="good"):
     save = [n for n in prompt.values() if n.get("class_type") == "SaveImage"]
     lat = [n for n in prompt.values() if n.get("class_type") == "Wan22ImageToVideoLatent"]
     if not save or not lat:
@@ -336,8 +341,14 @@ def write_frames(prompt):
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.basename(prefix)
     for i in range(1, count + 1):
+        if kind == "blank":
+            data = PNG_FLAT
+        elif kind == "frozen":
+            data = PNG_FROZEN
+        else:
+            data = make_png(i)
         with open(os.path.join(out_dir, f"{base}_{i:05d}_.png"), "wb") as f:
-            f.write(PNG)
+            f.write(data)
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -381,8 +392,8 @@ class H(BaseHTTPRequestHandler):
             prompt = json.loads(body).get("prompt", {})
         except Exception:
             prompt = {}
-        if mode in ("good", "flaky", "progress") or (mode == "fail-first" and pid != "p1"):
-            write_frames(prompt)
+        if mode in ("good", "flaky", "progress", "blank", "frozen") or (mode == "fail-first" and pid != "p1"):
+            write_frames(prompt, mode if mode in ("blank", "frozen") else "good")
         self._send(200, {"prompt_id": pid, "number": state["n"]})
         if mode == "progress":
             # Append fake tqdm progress bars to the server log, one per second.
@@ -487,7 +498,7 @@ bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval
   --prompt "Good output prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
 if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
-for want in "Output check OK: 5 frames, all non-empty, MP4 decodes." "STATUS: success" "Batch summary:"; do
+for want in "Output check OK: 5 frames, all non-empty, none blank or frozen, MP4 decodes." "STATUS: success" "Batch summary:"; do
   if grep -qF -- "$want" "$TMP/good-output.txt"; then ok "good-output output has: $want"; else bad "good-output output lacks: $want"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 done
 if grep -qE '^  1 +Good output prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/good-output.txt"; then
@@ -655,6 +666,63 @@ else
 fi
 stop_stub
 if [ "$HAD_SERVER_LOG" = "1" ]; then cp -p "$TMP/orig_server_log.txt" "$ORIG_SERVER_LOG"; else rm -f "$ORIG_SERVER_LOG"; fi
+cleanup_new_outputs
+# 7k. Blank and frozen frame check: flat gray frames or identical frames fail
+if ! start_stub 8187 blank; then
+  bad "stub: mock ComfyUI did not start on port 8187 (blank gray frames)"
+else
+  ok "stub: mock ComfyUI started on port 8187 (blank gray frames)"
+fi
+BLANK_RC=0
+bash "$RUN" --cpu --port 8187 --manifest "$TMP/blank.json" --poll-interval 1 \
+  --prompt "Blank frame prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/blank.txt" 2>&1 || BLANK_RC=$?
+if [ "$BLANK_RC" = "1" ]; then ok "blank-frames: exit 1"; else bad "blank-frames: exit $BLANK_RC (expected 1)"; sed 's/^/    /' "$TMP/blank.txt"; fi
+for want in "Output check failed: frame run_" "is blank or flat gray (pixel range 0)" "Job failed: wan_run/run_" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/blank.txt"; then ok "blank-frames output has: $want"; else bad "blank-frames output lacks: $want"; sed 's/^/    /' "$TMP/blank.txt"; fi
+done
+if grep -qiF "none blank or frozen" "$TMP/blank.txt"; then
+  bad "blank-frames: passed the output check with blank frames"
+else
+  ok "blank-frames: did not pass the output check (MP4 and frames left as failed)"
+fi
+if grep -qE '^  1 +Blank frame prompt +42 +5 +none +[0-9]+s \(failed\)$' "$TMP/blank.txt"; then
+  ok "blank-frames: summary row shows 5 frames, none, (failed)"
+else
+  bad "blank-frames: summary row is missing or wrong"
+  sed 's/^/    /' "$TMP/blank.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/blank.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "blank-frames: manifest job 1 is marked failed"
+else
+  bad "blank-frames: manifest job 1 is not marked failed"
+fi
+stop_stub
+if ! start_stub 8186 frozen; then
+  bad "stub: mock ComfyUI did not start on port 8186 (identical frames)"
+else
+  ok "stub: mock ComfyUI started on port 8186 (identical frames)"
+fi
+FROZEN_RC=0
+bash "$RUN" --cpu --port 8186 --manifest "$TMP/frozen.json" --poll-interval 1 \
+  --prompt "Frozen frame prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/frozen.txt" 2>&1 || FROZEN_RC=$?
+if [ "$FROZEN_RC" = "1" ]; then ok "frozen-frames: exit 1"; else bad "frozen-frames: exit $FROZEN_RC (expected 1)"; sed 's/^/    /' "$TMP/frozen.txt"; fi
+for want in "Output check failed: all 5 frames are identical (frozen video: no frame differs from frame 1)" "Job failed: wan_run/run_" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/frozen.txt"; then ok "frozen-frames output has: $want"; else bad "frozen-frames output lacks: $want"; sed 's/^/    /' "$TMP/frozen.txt"; fi
+done
+if grep -qE '^  1 +Frozen frame prompt +42 +5 +none +[0-9]+s \(failed\)$' "$TMP/frozen.txt"; then
+  ok "frozen-frames: summary row shows 5 frames, none, (failed)"
+else
+  bad "frozen-frames: summary row is missing or wrong"
+  sed 's/^/    /' "$TMP/frozen.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/frozen.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "frozen-frames: manifest job 1 is marked failed"
+else
+  bad "frozen-frames: manifest job 1 is not marked failed"
+fi
+stop_stub
 cleanup_new_outputs
 if ! start_stub 8192 vanish; then
   bad "stub: mock ComfyUI did not start on port 8192 (vanishes after submit)"

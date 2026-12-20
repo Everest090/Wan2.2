@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (112 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (128 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -131,7 +131,7 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seed
   --preset draft --manifest my_batch.json
 ```
 
-A job is marked `finished` only after an output check passes: the expected number of PNG frames (`--length`) must exist, each frame file must be non-empty, and the MP4 must exist and decode with ffmpeg. If any check fails, the script prints `Output check failed: ...` with the reason (for example `expected 5 PNG frame(s), found 0` or `MP4 does not decode with ffmpeg`), marks the job `failed` in the manifest, and shows it as `(failed)` in the summary table with `none` for the MP4.
+A job is marked `finished` only after an output check passes: the expected number of PNG frames (`--length`) must exist, each frame file must be non-empty, no frame may be blank (flat, solid, or gray: RGB pixel range under 8 of 255), the frames must not all be identical (frozen clip), and the MP4 must exist and decode with ffmpeg. If all checks pass the script logs `Output check OK: <n> frames, all non-empty, none blank or frozen, MP4 decodes.` If any check fails, the script prints `Output check failed: ...` with the reason (for example `expected 5 PNG frame(s), found 0`, `MP4 does not decode with ffmpeg`, `frame ... is blank or flat gray (pixel range 0)`, or `all 5 frames are identical (frozen video: no frame differs from frame 1)`), marks the job `failed` in the manifest, and shows it as `(failed)` in the summary table with `none` for the MP4. The blank and frozen checks use Pillow from the venv; if Pillow is missing, they are skipped with a warning.
 
 If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, an output check failure, or a finished job whose MP4 was deleted runs again. Skipped rows in the final summary say `(skipped)` in the Time column. Failed rows say `(failed)`. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
 
@@ -230,7 +230,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - CPU runs are small (the presets are 256×160 or 512×320 with 5 frames, and 320×576 with 9 frames for `reel`, all 1 step; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) was run for real once on CPU: a 100×50 PNG gave 96×64 (5 frames, 1 step, cfg 1.0, exit 0, 121 s, valid 96×64 MP4). The large example image (832×1104 -> 832×1120) was checked by `--self-test` and `--emit-workflow` only, not run.
 - Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). The `reel` preset ran once for real on CPU on 2026-12-20: 320×576, 9 frames, exit 0, 271 s, 12.42 GiB peak RAM, 9 frames and a 320×576 MP4 (0.375 s). All three presets pass `--dry-run`, `--emit-workflow`, and `--self-test`.
-- Output verification is tested on CPU and with a stub: the 0-frame and broken-MP4 cases run against a mock ComfyUI stub, not a real failing ComfyUI run. One real CPU run passed the new check (5 non-empty frames, decodable MP4).
+- Output verification is tested on CPU and with a stub: the 0-frame, broken-MP4, blank-frame, and frozen-frame cases run against a mock ComfyUI stub, not a real failing ComfyUI run. One real CPU run passed the frame-count and MP4 check (5 non-empty frames, decodable MP4); the blank/frozen check is newer and was run on a real CPU clip in the 2026-12-20 vertical clip run (see `RUN_ATTEMPT.md`). The blank/frozen check catches flat frames and fully frozen clips only, not short freezes or near-identical frames.
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).

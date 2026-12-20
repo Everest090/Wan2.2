@@ -586,6 +586,23 @@ Checked on 2026-12-20 with the mock ComfyUI stub (`progress` mode: it appends fa
 
 `bash Wan2.2/test_run_options.sh`: **112 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 104 checks). Saved output: `run_attempt_artifacts/progress_check.txt`.
 
+## Blank and frozen frame check (2026-12-20)
+
+The output check now also rejects blank frames and a frozen clip. After the frame-count and empty-file checks, the script opens each PNG with Pillow from the venv and checks:
+
+- **Blank frame:** the RGB pixel range (highest channel value minus lowest channel value in the frame) must be at least 8 of 255. A flat, solid, or gray frame fails with `Output check failed: frame <name> is blank or flat gray (pixel range <n>)`.
+- **Frozen clip:** when there is more than one frame, not every frame may be identical to frame 1 (SHA-256 of the RGB pixels). A frozen clip fails with `Output check failed: all <n> frames are identical (frozen video: no frame differs from frame 1)`.
+
+If Pillow is missing, the check prints a warning to stderr and is skipped. A failed frame check is handled like the other output-check failures: the job is marked `failed` in the manifest, the summary row shows the frames found, `none` for the MP4, and `(failed)`, and the script exits 1. The MP4 is made before the check, so a failed MP4 stays on disk with its frames. The passing message is now `Output check OK: <n> frames, all non-empty, none blank or frozen, MP4 decodes.` The check catches flat frames and fully frozen clips only; it does not catch short freezes, near-identical frames, or an MP4 that differs from the frames.
+
+Checked on 2026-12-20 with the mock ComfyUI stub (`test_run_options.sh` section 7k; the stub now writes a different colored frame for each index in good mode):
+
+- Blank mode (five flat gray 32×32 frames, RGB range 0): exit 1, `Output check failed: frame run_..._00001_.png is blank or flat gray (pixel range 0)`, summary row `5` / `none` / `(failed)`, manifest `failed`.
+- Frozen mode (five copies of one non-gray frame, range 108): exit 1, `Output check failed: all 5 frames are identical (frozen video: no frame differs from frame 1)`, summary row `5` / `none` / `(failed)`, manifest `failed`.
+- Good mode (five different colored frames): exit 0 with the new `Output check OK` line.
+
+`bash Wan2.2/test_run_options.sh`: **128 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 112 checks). The blank and frozen cases were tested with the stub; the first real run with this check is the vertical clip run below. Saved output: `run_attempt_artifacts/blank_frozen_frame_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -604,6 +621,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `reel_preset_run_20261220.txt` — vertical reel preset CPU run on 2026-12-20: dry run, real run (320×576, 9 frames, 271 s script time, 263.54 s prompt, 51.42 s step, 12.42 GiB peak VmHWM), MP4 hash and decode, manifest, cleanup note, and `test_run_options.sh` 78/78 reel checks.
 - `poll_timeout_retries_check.txt` — poll timeout and retry checks on 2026-12-20: `test_run_options.sh` 104/104, the new section 7i stub checks (dead server fails fast in 2 s, retries exhausted, flaky submit retried, dry-run poll line, bad option values), and notes.
 - `progress_check.txt` — live progress checks on 2026-12-20: `test_run_options.sh` 112/112, the section 7j stub progress lines (1/3, 2/3, 3/3 with time-left), waiting line, job log bar lines, and notes.
+- `blank_frozen_frame_check.txt` — blank and frozen frame checks on 2026-12-20: `test_run_options.sh` 128/128, section 7k stub checks (flat gray frames and identical frames fail the output check with exit 1 and a failed manifest row; good frames pass with the new output line), and notes.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
