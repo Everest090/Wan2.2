@@ -309,7 +309,7 @@ cleanup_new_outputs() {
   find "$SCRIPT_DIR/run_attempt_artifacts/run_logs" -maxdepth 1 -type f -name '*.log' 2>/dev/null | sort | comm -13 "$PRE_LOGS" - | while IFS= read -r f; do rm -f "$f"; done
 }
 cat > "$TMP/stub_comfy.py" <<'PYEOF'
-import json, os, struct, sys, zlib
+import json, os, struct, sys, threading, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 port, mode, comfy = int(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -368,14 +368,21 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(n) if n else b"{}"
         state["n"] += 1
+        if mode == "flaky" and state["n"] == 1:
+            # Drop the first submit with no answer, like a network error.
+            self.close_connection = True
+            return
         pid = f"p{state['n']}"
         try:
             prompt = json.loads(body).get("prompt", {})
         except Exception:
             prompt = {}
-        if mode == "good" or (mode == "fail-first" and pid != "p1"):
+        if mode in ("good", "flaky") or (mode == "fail-first" and pid != "p1"):
             write_frames(prompt)
         self._send(200, {"prompt_id": pid, "number": state["n"]})
+        if mode == "vanish":
+            # The server dies right after it accepts the job, like a crash mid-run.
+            threading.Timer(0.3, lambda: os._exit(0)).start()
 
 HTTPServer(("127.0.0.1", port), H).serve_forever()
 PYEOF
@@ -398,7 +405,7 @@ else
   ok "stub: mock ComfyUI started on port 8197 (always fails)"
 fi
 FAIL_RC=0
-bash "$RUN" --cpu --port 8197 --manifest "$TMP/fail_single.json" \
+bash "$RUN" --cpu --port 8197 --manifest "$TMP/fail_single.json" --poll-interval 1 \
   --prompt "Failing job prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/fail-single.txt" 2>&1 || FAIL_RC=$?
 if [ "$FAIL_RC" = "1" ]; then ok "fail-single: exit 1"; else bad "fail-single: exit $FAIL_RC (expected 1)"; fi
@@ -424,7 +431,7 @@ else
 fi
 printf 'First failing prompt\nSecond good prompt\n' > "$TMP/continue_prompts.txt"
 CONT_RC=0
-bash "$RUN" --cpu --port 8196 --manifest "$TMP/continue.json" --continue-on-error \
+bash "$RUN" --cpu --port 8196 --manifest "$TMP/continue.json" --continue-on-error --poll-interval 1 \
   --prompt-file "$TMP/continue_prompts.txt" --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/continue-on-error.txt" 2>&1 || CONT_RC=$?
 if [ "$CONT_RC" = "1" ]; then ok "continue-on-error: exit 1 at the end"; else bad "continue-on-error: exit $CONT_RC (expected 1)"; fi
@@ -459,7 +466,7 @@ else
   ok "stub: mock ComfyUI started on port 8195 (good output)"
 fi
 GOOD_RC=0
-bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" \
+bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval 1 \
   --prompt "Good output prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
 if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
@@ -487,7 +494,7 @@ else
   ok "stub: mock ComfyUI started on port 8194 (0 frames)"
 fi
 ZERO_RC=0
-bash "$RUN" --cpu --port 8194 --manifest "$TMP/zero_output.json" \
+bash "$RUN" --cpu --port 8194 --manifest "$TMP/zero_output.json" --poll-interval 1 \
   --prompt "Zero frame prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/zero-output.txt" 2>&1 || ZERO_RC=$?
 if [ "$ZERO_RC" = "1" ]; then ok "zero-output: exit 1"; else bad "zero-output: exit $ZERO_RC (expected 1)"; fi
@@ -528,7 +535,7 @@ EOF
     ok "stub: mock ComfyUI started on port 8193 (good frames, broken MP4 decode)"
   fi
   BROKEN_RC=0
-  PATH="$TMP/fakebin:$PATH" bash "$RUN" --cpu --port 8193 --manifest "$TMP/broken_mp4.json" \
+  PATH="$TMP/fakebin:$PATH" bash "$RUN" --cpu --port 8193 --manifest "$TMP/broken_mp4.json" --poll-interval 1 \
     --prompt "Broken MP4 prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
     > "$TMP/broken-mp4.txt" 2>&1 || BROKEN_RC=$?
   if [ "$BROKEN_RC" = "1" ]; then ok "broken-mp4: exit 1"; else bad "broken-mp4: exit $BROKEN_RC (expected 1)"; fi
@@ -591,6 +598,84 @@ else
   sed 's/^/    /' "$TMP/wf_reel.err"
 fi
 run_fail "check-bad-preset" "Unknown --preset value" bash "$RUN" --dry-run --preset turbo
+
+# 7i. Poll timeout and retries: a dead server fails fast, a network error is retried
+run_step "dry-run-poll" "Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)" \
+  bash "$RUN" --dry-run --cpu --preset draft --manifest "$TMP/poll_dry.json"
+run_fail "check-bad-poll-timeout" "Invalid --poll-timeout value" bash "$RUN" --dry-run --poll-timeout 0
+run_fail "check-bad-poll-interval" "Invalid --poll-interval value" bash "$RUN" --dry-run --poll-interval abc
+run_fail "check-bad-retries" "Invalid --retries value" bash "$RUN" --dry-run --retries -1
+if ! start_stub 8192 vanish; then
+  bad "stub: mock ComfyUI did not start on port 8192 (vanishes after submit)"
+else
+  ok "stub: mock ComfyUI started on port 8192 (vanishes after submit)"
+fi
+VANISH_RC=0
+VANISH_T0=$(date +%s)
+bash "$RUN" --cpu --port 8192 --manifest "$TMP/vanish.json" --poll-interval 1 --poll-timeout 2 --retries 0 \
+  --prompt "Dead server prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/vanish.txt" 2>&1 || VANISH_RC=$?
+VANISH_ELAPSED=$(( $(date +%s) - VANISH_T0 ))
+if [ "$VANISH_RC" = "1" ]; then ok "vanish: exit 1"; else bad "vanish: exit $VANISH_RC (expected 1)"; sed 's/^/    /' "$TMP/vanish.txt"; fi
+for want in "POLL FAILED: server gave no answer" "Job failed: wan_run/run_" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/vanish.txt"; then ok "vanish output has: $want"; else bad "vanish output lacks: $want"; sed 's/^/    /' "$TMP/vanish.txt"; fi
+done
+if [ "$VANISH_ELAPSED" -le 20 ]; then
+  ok "vanish: dead server failed fast (${VANISH_ELAPSED}s, limit 20s)"
+else
+  bad "vanish: took ${VANISH_ELAPSED}s (expected 20s or less)"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/vanish.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "vanish: manifest job 1 is marked failed"
+else
+  bad "vanish: manifest job 1 is not marked failed"
+fi
+stop_stub
+if ! start_stub 8191 vanish; then
+  bad "stub: mock ComfyUI did not start on port 8191 (vanishes after submit)"
+else
+  ok "stub: mock ComfyUI started on port 8191 (vanishes after submit)"
+fi
+EXHAUST_RC=0
+bash "$RUN" --cpu --port 8191 --manifest "$TMP/exhaust.json" --poll-interval 1 --poll-timeout 2 --retries 1 \
+  --prompt "Retry then fail prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/retries-exhausted.txt" 2>&1 || EXHAUST_RC=$?
+if [ "$EXHAUST_RC" = "1" ]; then ok "retries-exhausted: exit 1"; else bad "retries-exhausted: exit $EXHAUST_RC (expected 1)"; sed 's/^/    /' "$TMP/retries-exhausted.txt"; fi
+for want in "Network or poll failure for job 1 (attempt 1 of 2)." "Retrying job 1 (attempt 2 of 2) ..." "SUBMIT ERROR:" "Job failed: wan_run/run_"; do
+  if grep -qF -- "$want" "$TMP/retries-exhausted.txt"; then ok "retries-exhausted output has: $want"; else bad "retries-exhausted output lacks: $want"; sed 's/^/    /' "$TMP/retries-exhausted.txt"; fi
+done
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/exhaust.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "retries-exhausted: manifest job 1 is marked failed"
+else
+  bad "retries-exhausted: manifest job 1 is not marked failed"
+fi
+stop_stub
+if ! start_stub 8190 flaky; then
+  bad "stub: mock ComfyUI did not start on port 8190 (first submit dropped)"
+else
+  ok "stub: mock ComfyUI started on port 8190 (first submit dropped)"
+fi
+FLAKY_RC=0
+bash "$RUN" --cpu --port 8190 --manifest "$TMP/flaky.json" --poll-interval 1 --poll-timeout 5 --retries 1 \
+  --prompt "Flaky network prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/flaky.txt" 2>&1 || FLAKY_RC=$?
+if [ "$FLAKY_RC" = "0" ]; then ok "flaky: exit 0 after a retry"; else bad "flaky: exit $FLAKY_RC (expected 0)"; sed 's/^/    /' "$TMP/flaky.txt"; fi
+for want in "SUBMIT ERROR:" "Retrying job 1 (attempt 2 of 2) ..." "Output check OK: 5 frames" "STATUS: success"; do
+  if grep -qF -- "$want" "$TMP/flaky.txt"; then ok "flaky output has: $want"; else bad "flaky output lacks: $want"; sed 's/^/    /' "$TMP/flaky.txt"; fi
+done
+if grep -qE '^  1 +Flaky network prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/flaky.txt"; then
+  ok "flaky: summary row shows 5 frames and time (not failed)"
+else
+  bad "flaky: summary row is missing or wrong"
+  sed 's/^/    /' "$TMP/flaky.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/flaky.json" 1 2>/dev/null | head -n 1)" = "finished" ]; then
+  ok "flaky: manifest job 1 is finished"
+else
+  bad "flaky: manifest job 1 is not finished"
+fi
+stop_stub
+cleanup_new_outputs
 
 # 8. Bad input fails without a server
 run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"

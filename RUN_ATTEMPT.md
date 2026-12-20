@@ -552,6 +552,27 @@ Verdict: a vertical 320×576, 9-frame clip works on CPU at 1 step and cfg 1.0. I
 
 Tests: `bash Wan2.2/test_run_options.sh` passed `78 passed, 0 failed`, `TEST PASSED`, exit 0 (up from 72 checks). Six new checks cover `--dry-run --preset reel` (preset and settings lines, no manifest written), `--emit-workflow --preset reel` (320×576, 9 frames, 1 step, cfg 1.0), and a bad preset name (`--preset turbo` exits 2 with `Unknown --preset value`).
 
+## Poll timeout and job retries (2026-12-20)
+
+Before this change the submit/poll step polled `/history` every 10 s with no limit except 6 hours, and a failed poll only printed `poll error` and continued. A dead server could therefore keep a job waiting for hours, and a network error could lose a long run.
+
+`run_gguf_comfyui.sh` now has three options:
+
+- `--poll-interval N` — seconds between status checks (default 10, min 1).
+- `--poll-timeout N` — give up when the server gives no answer for N seconds (default 120, min 1). Each poll request now also has a 15 s HTTP timeout (submit: 30 s).
+- `--retries N` — extra attempts after a network or poll failure (default 1; 0 = no retry).
+
+The submit/poll Python step now exits 3 on a network or poll failure (submit connection error, or no answer for `--poll-timeout` seconds) and 1 on a job error (HTTP rejection, `execution_error`, or the 6-hour cap). On exit 3 the script logs the failed attempt, removes any frames (`<out_dir>/<run>_*.png`) and MP4 from that attempt, waits `2 × attempt` seconds, and submits the job again with the same prefix. After the last attempt it marks the job failed as before. A model error or a failed output check is not retried. `--dry-run` prints `Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)`. Bad values exit 2 with an error.
+
+Checked on 2026-12-20 with a mock ComfyUI stub (no model run) in `test_run_options.sh` section 7i:
+
+- Dead server (`vanish` stub that accepts `/prompt` then exits): with `--poll-interval 1 --poll-timeout 2 --retries 0` the script printed `POLL FAILED: server gave no answer for 2s (limit 2s); giving up on p1`, marked the job failed, and exited 1 in 2 s (check limit 20 s).
+- Retries exhausted (`vanish` stub, `--retries 1`): attempt 1 poll failed, the script logged `Retrying job 1 (attempt 2 of 2) ...`, attempt 2 submit failed with `SUBMIT ERROR`, the job was marked failed, exit 1.
+- Flaky network (`flaky` stub that drops the first POST with no answer, then accepts the second and writes 5 valid frames): with `--retries 1` the script retried and exited 0 with `Output check OK: 5 frames`, `STATUS: success`, and a `finished` manifest row.
+- `--dry-run` shows the poll line; `--poll-timeout 0`, `--poll-interval abc`, and `--retries -1` exit 2 with `Invalid --poll-timeout value`, `Invalid --poll-interval value`, and `Invalid --retries value`.
+
+`bash Wan2.2/test_run_options.sh`: **104 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 78 checks). The retry and timeout paths were tested with the stub only, not with a real server crash. The existing stub checks now pass `--poll-interval 1` so they poll each second. Saved output: `run_attempt_artifacts/poll_timeout_retries_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -568,6 +589,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `standard_ram_step_20261220.txt` — standard-preset CPU run on 2026-12-20: 69.22 s step, 509.83 s prompt (512 s script time), 13.78 GiB peak server RSS (VmHWM), sampled memory growth, MP4 hash, manifest, and the cleanup note.
 - `output_verification_check.txt` — output verification checks on 2026-12-20: `test_run_options.sh` 72/72 (good output, 0 frames, broken MP4 with the stub; failed-job and continue rows) and the real draft CPU run that printed `Output check OK: 5 frames, all non-empty, MP4 decodes.` in 182 s.
 - `reel_preset_run_20261220.txt` — vertical reel preset CPU run on 2026-12-20: dry run, real run (320×576, 9 frames, 271 s script time, 263.54 s prompt, 51.42 s step, 12.42 GiB peak VmHWM), MP4 hash and decode, manifest, cleanup note, and `test_run_options.sh` 78/78 reel checks.
+- `poll_timeout_retries_check.txt` — poll timeout and retry checks on 2026-12-20: `test_run_options.sh` 104/104, the new section 7i stub checks (dead server fails fast in 2 s, retries exhausted, flaky submit retried, dry-run poll line, bad option values), and notes.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.

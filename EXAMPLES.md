@@ -11,7 +11,7 @@ bash Wan2.2/run_gguf_comfyui.sh --check
 # also check the setup marker, weight links, and the workflow (about 10-20 s when cached; one cold-cache run took 106 s)
 bash Wan2.2/run_gguf_comfyui.sh --self-test
 
-# check the main script options in one command (34 checks; no server, no generation; needs the installed setup)
+# check the main script options in one command (104 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
 ```
 
@@ -143,6 +143,15 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
 # rerun the same command: finished jobs are skipped, failed jobs run again
 bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
   --preset draft --continue-on-error
+```
+
+## Timeout and retries
+
+While a job runs, the script checks the server every `--poll-interval` seconds (default 10). If the server gives no answer for `--poll-timeout` seconds (default 120), the job fails instead of waiting for hours. A network or poll failure is retried `--retries` extra times (default 1; 0 = no retry); frames from a failed attempt are removed before the retry. A model error or a failed output check is not retried.
+
+```sh
+# give up after 60 s with no answer and retry twice on a network error
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel --poll-timeout 60 --retries 2
 ```
 
 ## On an NVIDIA GPU (24 GB VRAM or more)

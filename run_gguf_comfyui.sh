@@ -22,7 +22,7 @@ COMFY="$WORKSPACE/ComfyUI"
 MARKER="$VENV/.wan_comfyui_ready"
 
 MODE="auto"          # auto | cpu | gpu
-PRESET=""            # optional CPU preset: draft | standard
+PRESET=""            # optional CPU preset: draft | standard | reel
 PROMPT="Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage."
 IMAGE=""             # optional start image for TI2V (copied to ComfyUI/input)
 IMAGE_NAME=""
@@ -57,6 +57,9 @@ MANIFEST=""          # optional path to the batch manifest JSON (--manifest)
 MANIFEST_PATH=""     # manifest path used for this run
 JOB_NUM=0            # job number for run_one (set by the caller)
 PORT=8188
+POLL_INTERVAL=10     # seconds between checks of a running job
+POLL_TIMEOUT=120     # give up when the server gives no answer for this many seconds
+RETRIES=1            # extra attempts after a network or poll failure (0 = no retry)
 KEEP_SERVER=0
 FORCE_SETUP=0
 SETUP_ONLY=0
@@ -96,6 +99,12 @@ Usage: run_gguf_comfyui.sh [options]
   --shift F            Sampling shift (default 5.0)
   --seed N             Random seed (default 42)
   --port N             ComfyUI port (default 8188)
+  --poll-interval N    Seconds between checks of a running job (default 10)
+  --poll-timeout N     Give up on a job when the server gives no answer for N seconds
+                       (default 120). This stops a dead server from polling for hours.
+  --retries N          Extra attempts after a network or poll failure (default 1;
+                       0 = no retry). A model error or a failed output check is
+                       not retried. Frames from a failed attempt are removed first.
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
@@ -137,6 +146,9 @@ while [ $# -gt 0 ]; do
     --shift) SHIFT="$2"; shift ;;
     --seed) SEED="$2"; shift ;;
     --port) PORT="$2"; shift ;;
+    --poll-interval) POLL_INTERVAL="$2"; shift ;;
+    --poll-timeout) POLL_TIMEOUT="$2"; shift ;;
+    --retries) RETRIES="$2"; shift ;;
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
     --setup-only) SETUP_ONLY=1 ;;
@@ -162,6 +174,16 @@ if [ -n "$PRESET" ]; then
   if [ "$LENGTH_SET" = "0" ]; then LENGTH="$P_L"; fi
   if [ "$STEPS_SET" = "0" ]; then STEPS="$P_S"; fi
   if [ "$CFG_SET" = "0" ]; then CFG="$P_C"; fi
+fi
+
+if ! [[ "$POLL_INTERVAL" =~ ^[0-9]+$ ]] || [ "$POLL_INTERVAL" -lt 1 ]; then
+  echo "Invalid --poll-interval value: '$POLL_INTERVAL' (use a whole number of seconds, 1 or more)" >&2; exit 2
+fi
+if ! [[ "$POLL_TIMEOUT" =~ ^[0-9]+$ ]] || [ "$POLL_TIMEOUT" -lt 1 ]; then
+  echo "Invalid --poll-timeout value: '$POLL_TIMEOUT' (use a whole number of seconds, 1 or more)" >&2; exit 2
+fi
+if ! [[ "$RETRIES" =~ ^[0-9]+$ ]]; then
+  echo "Invalid --retries value: '$RETRIES' (use a whole number, 0 or more)" >&2; exit 2
 fi
 
 if [ -n "$IMAGE" ]; then
@@ -840,6 +862,7 @@ if [ "$DRY_RUN" = "1" ]; then
   RUN_TS_PLAN="$(date +%Y%m%d_%H%M%S)"
   log "Dry run: no setup, no server, no generation, no file changes."
   log "Settings: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}, port ${PORT}"
+  log "Poll: every ${POLL_INTERVAL}s, give up after ${POLL_TIMEOUT}s with no answer, ${RETRIES} retry attempt(s)"
   if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
   log "Negative prompt: ${NEGATIVE:-<empty>}"
   log "Jobs: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
@@ -1083,30 +1106,48 @@ run_one() {
   if [ -n "$NEGATIVE" ]; then log "Negative prompt: $NEGATIVE"; fi
 
   workflow_json="$(emit_workflow "$prefix")"
-  # Save only the part of the server log written during this job.
-  if ! WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$workflow_json" python - <<'PYEOF'
+  # Submit the job and wait for it. Exit 0 = job ran, 1 = job error, 3 = network or
+  # poll failure. On exit 3 the job is retried up to RETRIES extra times; frames and
+  # an MP4 from the failed attempt are removed first so retries cannot mix.
+  local attempt=1 max_attempts=$((RETRIES + 1)) poll_rc=0
+  while :; do
+    poll_rc=0
+    # Save only the part of the server log written during this job.
+    if WAN_SERVER="http://127.0.0.1:$PORT" WAN_WORKFLOW="$workflow_json" \
+       WAN_POLL_INTERVAL="$POLL_INTERVAL" WAN_POLL_TIMEOUT="$POLL_TIMEOUT" python - <<'PYEOF'
 import json, os, sys, time, urllib.error, urllib.request, uuid
 
 e = os.environ
 prompt = json.loads(e["WAN_WORKFLOW"])
 server = e["WAN_SERVER"]
+interval = max(0.2, float(e.get("WAN_POLL_INTERVAL", "10")))
+poll_timeout = float(e.get("WAN_POLL_TIMEOUT", "120"))
 body = json.dumps({"prompt": prompt, "client_id": str(uuid.uuid4())}).encode()
 req = urllib.request.Request(f"{server}/prompt", data=body, headers={"Content-Type": "application/json"})
 try:
-    out = json.loads(urllib.request.urlopen(req, timeout=60).read())
+    out = json.loads(urllib.request.urlopen(req, timeout=30).read())
 except urllib.error.HTTPError as err:
     print("SUBMIT REJECTED:", err.code, err.read().decode()[:2000], flush=True)
     sys.exit(1)
+except Exception as err:
+    print(f"SUBMIT ERROR: {type(err).__name__}: {err}", flush=True)
+    sys.exit(3)
 print("SUBMITTED:", out.get("prompt_id"), flush=True)
 pid = out["prompt_id"]
 t0 = time.time()
+last_ok = t0
 while time.time() - t0 < 6 * 3600:
-    time.sleep(10)
+    time.sleep(interval)
     try:
-        h = json.loads(urllib.request.urlopen(f"{server}/history/{pid}", timeout=30).read())
+        h = json.loads(urllib.request.urlopen(f"{server}/history/{pid}", timeout=15).read())
     except Exception as err:
-        print("poll error:", err, flush=True)
+        waited = int(time.time() - last_ok)
+        print(f"poll error ({waited}s without an answer): {type(err).__name__}: {err}", flush=True)
+        if time.time() - last_ok >= poll_timeout:
+            print(f"POLL FAILED: server gave no answer for {waited}s (limit {poll_timeout:.0f}s); giving up on {pid}", flush=True)
+            sys.exit(3)
         continue
+    last_ok = time.time()
     if pid in h:
         rec = h[pid]
         status = rec.get("status", {})
@@ -1126,7 +1167,22 @@ else:
     print("TIMEOUT waiting for prompt", flush=True)
     sys.exit(1)
 PYEOF
-  then
+    then
+      break
+    else
+      poll_rc=$?
+    fi
+    if [ "$poll_rc" = "3" ] && [ "$attempt" -lt "$max_attempts" ]; then
+      log "Network or poll failure for job $JOB_NUM (attempt $attempt of $max_attempts)."
+      attempt=$((attempt + 1))
+      log "Retrying job $JOB_NUM (attempt $attempt of $max_attempts) ..."
+      rm -f "$out_dir/${run_base}_"*.png "$mp4" 2>/dev/null || true
+      sleep "$((attempt * 2))"
+      continue
+    fi
+    break
+  done
+  if [ "$poll_rc" != "0" ]; then
     mkdir -p "$(dirname "$job_log")"
     if [ -f "$SERVER_LOG" ]; then tail -c +$((log_offset + 1)) "$SERVER_LOG" > "$job_log" 2>/dev/null || true; fi
     finish_failed_job 0 ""

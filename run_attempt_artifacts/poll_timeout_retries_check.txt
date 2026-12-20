@@ -1,0 +1,48 @@
+Poll timeout and job retries check (2026-12-20)
+
+Command: bash Wan2.2/test_run_options.sh
+Result: 104 passed, 0 failed; TEST PASSED; exit 0 (was 78 checks).
+
+New checks in section 7i (mock ComfyUI stub; no model generation):
+[test-all] OK   check-bad-preset (exit 2, output has: Unknown --preset value)
+[test-all] OK   dry-run-poll (exit 0, output has: Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s))
+[test-all] OK   check-bad-poll-timeout (exit 2, output has: Invalid --poll-timeout value)
+[test-all] OK   check-bad-poll-interval (exit 2, output has: Invalid --poll-interval value)
+[test-all] OK   check-bad-retries (exit 2, output has: Invalid --retries value)
+[test-all] OK   stub: mock ComfyUI started on port 8192 (vanishes after submit)
+[test-all] OK   vanish: exit 1
+[test-all] OK   vanish output has: POLL FAILED: server gave no answer
+[test-all] OK   vanish output has: Job failed: wan_run/run_
+[test-all] OK   vanish output has: Batch summary:
+[test-all] OK   vanish: dead server failed fast (2s, limit 20s)
+[test-all] OK   vanish: manifest job 1 is marked failed
+[test-all] OK   stub: mock ComfyUI started on port 8191 (vanishes after submit)
+[test-all] OK   retries-exhausted: exit 1
+[test-all] OK   retries-exhausted output has: Network or poll failure for job 1 (attempt 1 of 2).
+[test-all] OK   retries-exhausted output has: Retrying job 1 (attempt 2 of 2) ...
+[test-all] OK   retries-exhausted output has: SUBMIT ERROR:
+[test-all] OK   retries-exhausted output has: Job failed: wan_run/run_
+[test-all] OK   retries-exhausted: manifest job 1 is marked failed
+[test-all] OK   stub: mock ComfyUI started on port 8190 (first submit dropped)
+[test-all] OK   flaky: exit 0 after a retry
+[test-all] OK   flaky output has: SUBMIT ERROR:
+[test-all] OK   flaky output has: Retrying job 1 (attempt 2 of 2) ...
+[test-all] OK   flaky output has: Output check OK: 5 frames
+[test-all] OK   flaky output has: STATUS: success
+[test-all] OK   flaky: summary row shows 5 frames and time (not failed)
+[test-all] OK   flaky: manifest job 1 is finished
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+[test-all] OK   self-test-missing-prompt-file (exit 1, output has: FAIL prompt-file)
+
+Notes:
+- vanish mode: stub answers /prompt, then exits 0.3 s later (dead server).
+  With --poll-interval 1 --poll-timeout 2 --retries 0 the script printed POLL FAILED
+  and exited 1 in 2 s (limit 20 s in the check), instead of polling for up to 6 hours.
+- retries-exhausted: same dead server with --retries 1. Attempt 1 poll failed, the
+  script retried (attempt 2 of 2), the submit failed with SUBMIT ERROR, exit 1, manifest failed.
+- flaky mode: stub drops the first POST with no answer, then accepts the second and
+  writes 5 valid frames. With --retries 1 the script exited 0, printed OUTPUT CHECK OK,
+  and the manifest row is finished.
+- dry-run prints: Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)
+- Bad values: --poll-timeout 0, --poll-interval abc, --retries -1 exit 2 with an error.
+- Test frames, MP4s, and job logs made by the stub checks were removed by the test script.
