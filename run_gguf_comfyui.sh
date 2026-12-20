@@ -60,6 +60,7 @@ PORT=8188
 POLL_INTERVAL=10     # seconds between checks of a running job
 POLL_TIMEOUT=120     # give up when the server gives no answer for this many seconds
 RETRIES=1            # extra attempts after a network or poll failure (0 = no retry)
+RAM_WARN_GB=14       # warn when available RAM is below this many GiB (0 = no warning)
 KEEP_SERVER=0
 FORCE_SETUP=0
 SETUP_ONLY=0
@@ -105,6 +106,9 @@ Usage: run_gguf_comfyui.sh [options]
   --retries N          Extra attempts after a network or poll failure (default 1;
                        0 = no retry). A model error or a failed output check is
                        not retried. Frames from a failed attempt are removed first.
+  --ram-warn-gb F      Warn before the run when available RAM is below F GiB
+                       (default 14; 0 = no warning). Measured CPU peak RAM is
+                       12.4 GiB (reel) to 13.8 GiB (standard) on this VM.
   --keep-server        Leave ComfyUI running after the run
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
@@ -149,6 +153,7 @@ while [ $# -gt 0 ]; do
     --poll-interval) POLL_INTERVAL="$2"; shift ;;
     --poll-timeout) POLL_TIMEOUT="$2"; shift ;;
     --retries) RETRIES="$2"; shift ;;
+    --ram-warn-gb) RAM_WARN_GB="$2"; shift ;;
     --keep-server) KEEP_SERVER=1 ;;
     --force-setup) FORCE_SETUP=1 ;;
     --setup-only) SETUP_ONLY=1 ;;
@@ -185,12 +190,34 @@ fi
 if ! [[ "$RETRIES" =~ ^[0-9]+$ ]]; then
   echo "Invalid --retries value: '$RETRIES' (use a whole number, 0 or more)" >&2; exit 2
 fi
+if ! [[ "$RAM_WARN_GB" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+  echo "Invalid --ram-warn-gb value: '$RAM_WARN_GB' (use a number, 0 or more)" >&2; exit 2
+fi
 
 if [ -n "$IMAGE" ]; then
   IMAGE_NAME="$(basename "$IMAGE")"
 fi
 
 log() { echo "[wan-run] $*"; }
+
+# Warn when available RAM is below RAM_WARN_GB (default 14). CPU runs on this VM
+# measured 12.4 GiB (reel) to 13.8 GiB (standard) peak server RAM, so a low-RAM
+# machine can be killed for running out of memory. Linux /proc/meminfo only;
+# prints nothing on other systems. 0 turns the warning off.
+ram_warning() {
+  local avail_kb total_kb avail_gb total_gb
+  avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+  total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+  if [ -z "$avail_kb" ] || [ -z "$total_kb" ]; then return 0; fi
+  avail_gb=$(awk -v k="$avail_kb" 'BEGIN {printf "%.1f", k / 1048576}')
+  total_gb=$(awk -v k="$total_kb" 'BEGIN {printf "%.1f", k / 1048576}')
+  if awk -v a="$avail_kb" -v w="$RAM_WARN_GB" 'BEGIN {exit !(a < w * 1048576)}'; then
+    log "WARNING: low RAM: ${avail_gb} GiB available of ${total_gb} GiB total (warning limit ${RAM_WARN_GB} GiB)."
+    log "WARNING: measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard), and a larger size or more frames needs more. The run may be killed for running out of memory."
+  elif [ "$RAM_WARN_GB" != "0" ]; then
+    log "RAM: ${avail_gb} GiB available of ${total_gb} GiB total (warning limit ${RAM_WARN_GB} GiB)."
+  fi
+}
 
 # Build the workflow JSON. Used by --self-test and by the real run.
 emit_workflow() {
@@ -863,6 +890,7 @@ if [ "$DRY_RUN" = "1" ]; then
   log "Dry run: no setup, no server, no generation, no file changes."
   log "Settings: ${WIDTH}x${HEIGHT}, ${LENGTH} frames, ${STEPS} steps, cfg ${CFG}, shift ${SHIFT}, port ${PORT}"
   log "Poll: every ${POLL_INTERVAL}s, give up after ${POLL_TIMEOUT}s with no answer, ${RETRIES} retry attempt(s)"
+  ram_warning
   if [ -n "$IMAGE" ]; then log "Start image: $IMAGE_NAME (TI2V)"; fi
   log "Negative prompt: ${NEGATIVE:-<empty>}"
   log "Jobs: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
@@ -1021,6 +1049,7 @@ if [ "$MODE" = "gpu" ]; then
   fi
 fi
 log "Mode: $MODE"
+ram_warning
 
 # ---------- 6. start ComfyUI ----------
 SERVER_PID=""

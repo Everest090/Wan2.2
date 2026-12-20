@@ -603,6 +603,19 @@ Checked on 2026-12-20 with the mock ComfyUI stub (`test_run_options.sh` section 
 
 `bash Wan2.2/test_run_options.sh`: **128 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 112 checks). The blank and frozen cases were tested with the stub; the first real run with this check is the vertical clip run below. Saved output: `run_attempt_artifacts/blank_frozen_frame_check.txt`.
 
+## RAM warning before the run (2026-12-20)
+
+The `reel` preset used 12.42 GiB peak RAM and the `standard` preset used 13.78 GiB on this 15.6 GiB RAM VM, so a low-memory machine can be killed by the out-of-memory killer. `run_gguf_comfyui.sh` now calls `ram_warning` before the server starts (step 5) and in `--dry-run`. It reads `MemAvailable` and `MemTotal` from `/proc/meminfo` (Linux only; prints nothing elsewhere) and logs one line:
+
+- at or above the limit: `RAM: <avail> GiB available of <total> GiB total (warning limit <F> GiB).`
+- below the limit: `WARNING: low RAM: <avail> GiB available of <total> GiB total (warning limit <F> GiB).` then `WARNING: measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard), and a larger size or more frames needs more. The run may be killed for running out of memory.`
+
+`--ram-warn-gb F` sets the limit in GiB (default 14; 0 turns the warning and the normal RAM line off). A bad value exits 2 with `Invalid --ram-warn-gb value`. The warning is advisory: it does not stop the run.
+
+Checked on 2026-12-20 with `test_run_options.sh` section 7l: `--dry-run --preset reel` printed the `RAM:` line and no warning with the default limit; `--ram-warn-gb 9999` printed `WARNING: low RAM:` and the measured-peak line; `--ram-warn-gb 0` printed no RAM line; `--ram-warn-gb abc` exited 2. The good-output stub run used `--ram-warn-gb 9999` and printed the warning before the server start while the job still passed. The real run flow (server start, job, output check) was exercised only with the stub; the first real run with the RAM line is the vertical clip run below.
+
+`bash Wan2.2/test_run_options.sh`: **138 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 128 checks). Saved output: `run_attempt_artifacts/ram_warning_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -622,6 +635,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `poll_timeout_retries_check.txt` — poll timeout and retry checks on 2026-12-20: `test_run_options.sh` 104/104, the new section 7i stub checks (dead server fails fast in 2 s, retries exhausted, flaky submit retried, dry-run poll line, bad option values), and notes.
 - `progress_check.txt` — live progress checks on 2026-12-20: `test_run_options.sh` 112/112, the section 7j stub progress lines (1/3, 2/3, 3/3 with time-left), waiting line, job log bar lines, and notes.
 - `blank_frozen_frame_check.txt` — blank and frozen frame checks on 2026-12-20: `test_run_options.sh` 128/128, section 7k stub checks (flat gray frames and identical frames fail the output check with exit 1 and a failed manifest row; good frames pass with the new output line), and notes.
+- `ram_warning_check.txt` — RAM warning checks on 2026-12-20: `test_run_options.sh` 138/138, section 7l checks (default RAM line, forced warning, off, bad value), the forced warning in the good-output stub run, current MemTotal/MemAvailable, and notes.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.

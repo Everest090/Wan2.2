@@ -494,11 +494,12 @@ else
   ok "stub: mock ComfyUI started on port 8195 (good output)"
 fi
 GOOD_RC=0
-bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval 1 \
+bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval 1 --ram-warn-gb 9999 \
   --prompt "Good output prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
   > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
 if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
-for want in "Output check OK: 5 frames, all non-empty, none blank or frozen, MP4 decodes." "STATUS: success" "Batch summary:"; do
+for want in "Output check OK: 5 frames, all non-empty, none blank or frozen, MP4 decodes." "STATUS: success" "Batch summary:" \
+            "WARNING: low RAM:" "measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard)"; do
   if grep -qF -- "$want" "$TMP/good-output.txt"; then ok "good-output output has: $want"; else bad "good-output output lacks: $want"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 done
 if grep -qE '^  1 +Good output prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/good-output.txt"; then
@@ -667,6 +668,26 @@ fi
 stop_stub
 if [ "$HAD_SERVER_LOG" = "1" ]; then cp -p "$TMP/orig_server_log.txt" "$ORIG_SERVER_LOG"; else rm -f "$ORIG_SERVER_LOG"; fi
 cleanup_new_outputs
+# 7l. RAM warning before the run: printed in dry-run and before a real run
+run_step "dry-run-ram" "RAM: " bash "$RUN" --dry-run --cpu --preset reel --manifest "$TMP/ram_dry.json"
+if grep -qF "WARNING: low RAM:" "$TMP/dry-run-ram.txt"; then
+  bad "dry-run-ram: warning printed with the default limit on a machine with enough free RAM"
+else
+  ok "dry-run-ram: no low-RAM warning with the default limit"
+fi
+output_has "dry-run-ram" "GiB available of "
+run_step "dry-run-ram-warn" "WARNING: low RAM:" bash "$RUN" --dry-run --cpu --preset reel \
+  --ram-warn-gb 9999 --manifest "$TMP/ram_dry.json"
+output_has "dry-run-ram-warn" "measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard)"
+run_step "dry-run-ram-off" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run --cpu --preset reel \
+  --ram-warn-gb 0 --manifest "$TMP/ram_dry.json"
+if grep -qF "RAM: " "$TMP/dry-run-ram-off.txt" || grep -qF "WARNING: low RAM:" "$TMP/dry-run-ram-off.txt"; then
+  bad "dry-run-ram-off: RAM lines printed with --ram-warn-gb 0"
+else
+  ok "dry-run-ram-off: no RAM line with --ram-warn-gb 0"
+fi
+run_fail "check-bad-ram-warn" "Invalid --ram-warn-gb value" bash "$RUN" --dry-run --ram-warn-gb abc
+
 # 7k. Blank and frozen frame check: flat gray frames or identical frames fail
 if ! start_stub 8187 blank; then
   bad "stub: mock ComfyUI did not start on port 8187 (blank gray frames)"
