@@ -1,0 +1,5 @@
+# Sample shot list for tools/batch_clips.py
+# One shot per line: id | prompt | optional still image path | optional seed
+# Blank lines and lines that start with # are skipped.
+apple | A fresh apple on a white plate. | | 42
+sunflower_i2v | petals sway gently | run_attempt_artifacts/i2v_start_sunflower_320x576.png | 42

@@ -189,6 +189,24 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel --keep-last 3
 bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel --poll-timeout 60 --retries 2
 ```
 
+## Batch clips from a shot list
+
+`tools/batch_clips.py` runs several short clips from one shot list file. Each shot runs with the tested clear CPU setting (320×576, 9 frames, 6 steps, cfg 5.0). The script starts the ComfyUI server on the first shot, reuses it warm for the rest, and stops it at the end. Clips are written as `<number>_<id>.mp4`, with frames in `frames/<number>_<id>/` and logs in `logs/`.
+
+```sh
+# from the fork root; about 20 min for these two CPU shots
+python3 tools/batch_clips.py --list tools/shot_list_sample.txt --out batch_out/sample
+```
+
+Sample shot list (`tools/shot_list_sample.txt`): one shot per line, `id | prompt | optional still image path | optional seed`. Blank lines and lines that start with `#` are skipped. A JSON list (`[{"id": ..., "prompt": ..., "image": ..., "seed": ...}]`) works too.
+
+```text
+apple | A fresh apple on a white plate. | | 42
+sunflower_i2v | petals sway gently | run_attempt_artifacts/i2v_start_sunflower_320x576.png | 42
+```
+
+Options: `--list FILE` (required), `--out DIR` (required), `--port N` (default 8192), `--mode cpu|gpu` (default cpu). The script prints one line per shot with its time, and exits 1 if any shot fails (the rest still run).
+
 ## On an NVIDIA GPU (24 GB VRAM or more)
 
 The GPU path is untested because no GPU was available in this workspace. On this machine the first command fails as designed with `FAIL mode: --gpu requested but CUDA is not available`.

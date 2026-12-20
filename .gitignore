@@ -4,6 +4,7 @@ __pycache__/
 tmp_examples*
 new_checkpoint*
 batch_test*
+batch_out*/
 nohup*
 
 # Local model weights (large, never commit)

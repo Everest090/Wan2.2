@@ -1,0 +1,53 @@
+Batch clips tool test — 2026-12-20
+===================================
+
+Tool: tools/batch_clips.py (Python 3 standard library only).
+Input: tools/shot_list_sample.txt.
+Output folder: batch_out/sample (local only, ignored by git; .gitignore has
+batch_out*/).
+
+Command (from the fork root):
+  python3 tools/batch_clips.py --list tools/shot_list_sample.txt --out batch_out/sample
+
+Sample shot list:
+  apple | A fresh apple on a white plate. | | 42
+  sunflower_i2v | petals sway gently | run_attempt_artifacts/i2v_start_sunflower_320x576.png | 42
+
+Settings for every shot: 320x576, 9 frames, 6 steps, cfg 5.0 (the tested clear
+CPU setting). Seed 42, shift 5.0, mode cpu, port 8192. The script started the
+ComfyUI server with shot 1, reused it warm for shot 2, and stopped it at the end.
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+
+Run result (wall time from the script, job time from run_gguf_comfyui.sh):
+1. 01_apple — "A fresh apple on a white plate." (cold server)
+   Wall time 660 s = 11.0 min (job time 651 s, step 76.2 s/it).
+   Output: batch_out/sample/01_apple.mp4 (32,265 B, 9 frames, 0.375 s at
+   24 fps); frames in batch_out/sample/frames/01_apple/ (9 PNGs).
+   Log: batch_out/sample/logs/01_apple.log. Output check: "Output check OK:
+   9 frames, all non-empty, none blank or frozen, MP4 decodes."
+   Look: clear red and yellow striped apple on a pale plate against a white
+   background; stable over the 9 frames, very small shimmer.
+2. 02_sunflower_i2v — "petals sway gently" with still
+   run_attempt_artifacts/i2v_start_sunflower_320x576.png (warm reused server)
+   Wall time 602 s = 10.0 min (job time 602 s, step 73.1 s/it).
+   Output: batch_out/sample/02_sunflower_i2v.mp4 (68,169 B, 9 frames, 0.375 s
+   at 24 fps); frames in batch_out/sample/frames/02_sunflower_i2v/ (9 PNGs).
+   Log: batch_out/sample/logs/02_sunflower_i2v.log. Output check: "Output
+   check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes."
+   Look: frame 1 is the still; from frame 2 the same sunflower is crisp with a
+   small sway (same as the earlier image-to-video test).
+
+Script output:
+  [batch] 2 shot(s), 320x576, 9 frames, 6 steps, cfg 5.0, mode cpu, port 8192
+  [batch] Output folder: .../Wan2.2/batch_out/sample
+  [batch] Shot 01_apple: starting ('A fresh apple on a white plate.')
+  [batch] Shot 01_apple: OK in 660 s -> batch_out/sample/01_apple.mp4 (9 frames)
+  [batch] Shot 02_sunflower_i2v: starting ('petals sway gently')
+  [batch] Shot 02_sunflower_i2v: OK in 602 s -> batch_out/sample/02_sunflower_i2v.mp4 (9 frames)
+  [batch] Stopping ComfyUI server on port 8192 (PID 20583)
+  [batch] ComfyUI server stopped
+  EXIT=0
+
+Checks after the run: exit code 0, both clips exist in batch_out/sample/, both
+have 9 frame PNGs, and no ComfyUI server process is running (pgrep found none).
+No preset was changed.
