@@ -1,0 +1,75 @@
+Warm second-job times for the CPU presets with --keep-server (2026-12-20)
+
+Machine: 4 vCPU, 15 GiB RAM Freebuff VM, CPU mode, ComfyUI CPU server on port 8192.
+Settings: each preset ran twice; job 1 started a new server (cold) and kept it with
+--keep-server; job 2 reused that same server (warm). All jobs used seed 42, 5 frames,
+1 step, cfg 1.0. Each run used its own manifest path in /tmp, so no job was skipped.
+Draft = 256x160, standard = 512x320.
+
+Preset    Job   Prompt                                     Server                Script time  ComfyUI "Prompt executed"  MP4
+draft     1     A red ball bounces on a wooden table.      started (PID 5765)    131 s         123.40 s                   wan2.2_ti2v_5b_run_20261220_002127.mp4 (6,743 bytes)
+draft     2     A blue boat floats on a calm lake.         reused (PID 5765)     70 s          61.64 s                    wan2.2_ti2v_5b_run_20261220_002342.mp4 (9,647 bytes)
+standard  1     A red ball bounces on a wooden table.      started (PID 6149)    161 s         159.40 s                   wan2.2_ti2v_5b_run_20261220_002512.mp4 (27,101 bytes)
+standard  2     A blue boat floats on a calm lake.         reused (PID 6149)     131 s         123.95 s                   wan2.2_ti2v_5b_run_20261220_002800.mp4 (30,692 bytes)
+
+Script time is the Time column of the batch summary table (whole seconds, from just
+before submit until the MP4 is written; the poll loop sleeps 10 s between checks).
+ComfyUI time is the server log line "Prompt executed in ... seconds".
+
+Warm second-job change: draft 131 s -> 70 s (61 s less, about 47% less).
+standard 161 s -> 131 s (30 s less, about 19% less).
+
+Commands (each run in turn, from the workspace root):
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset draft --manifest /tmp/warm_draft1.json --prompt "A red ball bounces on a wooden table."
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset draft --manifest /tmp/warm_draft2.json --prompt "A blue boat floats on a calm lake."
+  # stop server PID 5765; port 8192 gave HTTP 000; no main.py --listen process
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset standard --manifest /tmp/warm_standard1.json --prompt "A red ball bounces on a wooden table."
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset standard --manifest /tmp/warm_standard2.json --prompt "A blue boat floats on a calm lake."
+  # stop server PID 6149; port 8192 gave HTTP 000; no main.py --listen process
+
+Console output (key lines):
+=== draft job 1 (cold) ===
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Done. 5 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261220_002127_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_002127.mp4
+[wan-run] Batch summary:
+  1    A red ball bounces on a wooden table.             42      5       .../wan2.2_ti2v_5b_run_20261220_002127.mp4  131s
+process: 5765 python python main.py --listen 127.0.0.1 --port 8192 --cpu ; port8192=200
+=== draft job 2 (warm) ===
+[wan-run] ComfyUI already running on port 8192; reusing it.
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_002342.mp4
+[wan-run] Batch summary:
+  1    A blue boat floats on a calm lake.                42      5       .../wan2.2_ti2v_5b_run_20261220_002342.mp4  70s
+process: 5765 python python main.py --listen 127.0.0.1 --port 8192 --cpu ; port8192=200
+draft server log: [INFO] Prompt executed in 123.40 seconds ; [INFO] Prompt executed in 61.64 seconds
+After killing PID 5765: after_stop_8192=000 ; no main.py --listen process
+=== standard job 1 (cold) ===
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_002512.mp4
+[wan-run] Batch summary:
+  1    A red ball bounces on a wooden table.             42      5       .../wan2.2_ti2v_5b_run_20261220_002512.mp4  161s
+process: 6149 python python main.py --listen 127.0.0.1 --port 8192 --cpu ; port8192=200
+=== standard job 2 (warm) ===
+[wan-run] ComfyUI already running on port 8192; reusing it.
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_002800.mp4
+[wan-run] Batch summary:
+  1    A blue boat floats on a calm lake.                42      5       .../wan2.2_ti2v_5b_run_20261220_002800.mp4  131s
+After killing PID 6149: after_stop_8192=000 ; no main.py --listen process
+standard server log: [INFO] Prompt executed in 159.40 seconds ; [INFO] Prompt executed in 123.95 seconds
+
+MP4 checks (imageio-ffmpeg ffmpeg 9.0.2, decode to null):
+  wan2.2_ti2v_5b_run_20261220_002127.mp4  6,743 bytes  sha256 e533a5a28ed0d2013d97f949f6eb2cbc329297a7954250e3a099d5cdb34b91c8  5 frames, 256x160, 24 fps
+  wan2.2_ti2v_5b_run_20261220_002342.mp4  9,647 bytes  sha256 223efa0245dfda6eac8eedc7e8f218e835880f42c5740991ddead63b3b2edd2a  5 frames, 256x160, 24 fps
+  wan2.2_ti2v_5b_run_20261220_002512.mp4  27,101 bytes sha256 35fc90cff54dadf872786778179e2bba68224d2326fa1bb158540fb8b576ccbb  5 frames, 512x320, 24 fps
+  wan2.2_ti2v_5b_run_20261220_002800.mp4  30,692 bytes sha256 690f0836b462d77bea38074b16a01b137fa18eb86aad5b6719ba8e5340a3e13e  5 frames, 512x320, 24 fps
+Each run wrote 5 PNG frames in ComfyUI/output/wan_run/ (20 in total).
+The 4 test MP4s and 20 frames were removed after the check; the manifests were in
+/tmp only. No ComfyUI server was left running.

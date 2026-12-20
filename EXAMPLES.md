@@ -31,8 +31,8 @@ These presets use the settings from measured benchmark rows. Both use cfg 1.0 (o
 
 | Preset | Size | Frames | Steps | cfg | Measured row |
 |---|---|---|---|---|---|
-| `draft` | 256×160 | 5 | 1 | 1.0 | 156–221 s cold |
-| `standard` | 512×320 | 5 | 1 | 1.0 | 88–98 s warm |
+| `draft` | 256×160 | 5 | 1 | 1.0 | 156–221 s cold; 131 s cold → 70 s warm second job (2026-12-20) |
+| `standard` | 512×320 | 5 | 1 | 1.0 | 88–98 s warm benchmark; 161 s cold → 131 s warm second job (2026-12-20) |
 
 A preset sets width and height, so it takes priority over the size from `--image`. Pass `--width` or `--height` to change one side.
 
@@ -49,6 +49,8 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --preset standard --width 768 --
 ```
 
 A bad preset name exits 2 with `Unknown --preset value`. `--self-test` checks that the workflow has the preset size, frame count, steps, and cfg.
+
+Measured on CPU on 2026-12-20 with `--keep-server`: for `draft`, job 1 on a new server took 131 s and job 2 on the same server took 70 s (ComfyUI prompt time 123.40 s and 61.64 s). For `standard`, job 1 on a new server took 161 s and job 2 on the same server took 131 s (159.40 s and 123.95 s). All four runs used 5 frames, 1 step, cfg 1.0, and seed 42. These are single runs on a shared VM, so times vary between sessions.
 
 ## Small CPU run
 
@@ -148,13 +150,15 @@ See `RUN_ON_GPU.md` for details and the manual steps.
 ## Keep the server for the next run
 
 ```sh
-bash Wan2.2/run_gguf_comfyui.sh --cpu --keep-server --width 256 --height 160 --length 5 --steps 1
+bash Wan2.2/run_gguf_comfyui.sh --cpu --keep-server --preset draft
 # the next run logs "ComfyUI already running on port 8188; reusing it."
-bash Wan2.2/run_gguf_comfyui.sh --cpu --width 256 --height 160 --length 5 --steps 1
+bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
 # stop it when done (find the pid, then kill it)
 pgrep -af 'main\.py --listen'
 # kill <pid>
 ```
+
+Reusing the server skips the model load. On 2026-12-20 a warm second job took 70 s with `--preset draft` (131 s cold) and 131 s with `--preset standard` (161 s cold). For a batch, `--keep-server` is not needed: one server serves all jobs of the batch.
 
 ## Install only, verify, then remove
 
@@ -194,7 +198,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - GPU mode is untested: this workspace has no NVIDIA GPU. Only the CPU path was run, and `--check --gpu` fails here as designed.
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) is checked by `--self-test` and `--emit-workflow` only; no real generation used a derived size. The examples above pass `--width 256 --height 160` on CPU.
-- Both CPU presets ran for real on 2026-12-19: `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). Both also pass `--dry-run`, `--emit-workflow`, and `--self-test`.
+- Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. Both pass `--dry-run`, `--emit-workflow`, and `--self-test`.
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).
