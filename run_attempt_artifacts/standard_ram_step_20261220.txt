@@ -1,0 +1,76 @@
+Standard-preset CPU run: peak RAM and seconds per step (2026-12-20)
+
+Machine: 4 vCPU Freebuff VM, 15.6 GiB total RAM (MemTotal 16,371,860 kB; ComfyUI log:
+"Total VRAM 15988 MB, total RAM 15988 MB", "Device: cpu"), ComfyUI CPU server on port 8192.
+Command (from the workspace root):
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset standard \
+    --manifest /tmp/standard_ram.json --prompt "A red ball bounces on a wooden table."
+Standard preset = 512x320, 5 frames, 1 step, cfg 1.0, shift 5.0, seed 42.
+
+Note on the first try: the run was started in the foreground and the 5-minute command
+limit killed it during VAE decode (step had finished at 61.26s/it, no frames or MP4
+written). I reran it in a detached background session; that rerun is the one measured
+below. The shared VM was slower and busier during this session.
+
+Result (single run, cold server, --keep-server so /proc could be read after the job):
+  Exit code: 0
+  Script batch summary Time: 512 s (manifest seconds: 512; created 00:42:14Z, updated 00:51:08Z)
+  ComfyUI server log: [INFO] Prompt executed in 509.83 seconds
+  Step time (ComfyUI progress bar): 100%|...| 1/1 [01:09<00:00, 69.22s/it]
+    (one step total, so 69.22 s is both the step time and the average per step)
+  Frame count: 5 PNG frames in ComfyUI/output/wan_run/run_20261220_004235_*.png
+  MP4: wan2.2_ti2v_5b_run_20261220_004235.mp4, 27,101 bytes
+       sha256 35fc90cff54dadf872786778179e2bba68224d2326fa1bb158540fb8b576ccbb
+       (same hash as the earlier 512x320 cold standard job 002512 with the same prompt and seed)
+       ffmpeg (venv imageio-ffmpeg 9.0.2) decode to null: 5 frames, 512x320, 24 fps
+  Manifest: settings width=512, height=320, length=5, steps=1, cfg=1.0, shift=5.0,
+            negative="", image=""; job 1 status finished, frames 5, seconds 512, mp4 path recorded
+
+Peak RAM (server process PID 8345, from /proc/8345/status):
+  Final VmHWM (peak resident set): 14,448,028 kB = 13.78 GiB (14.45 GB)
+  Final VmRSS (resident after the job): 11,432,232 kB = 10.90 GiB
+  VmPeak (virtual size peak, not RAM): 22,951,988 kB
+  Sampled VmHWM during the run:
+    ~80 s:  9,963,376 kB = 9.50 GiB
+    ~180 s: 12,606,520 kB = 12.02 GiB
+    ~290 s: 12,761,508 kB = 12.17 GiB
+    ~400 s: 14,195,548 kB = 13.54 GiB
+    final:  14,448,028 kB = 13.78 GiB
+  ComfyUI loaded sizes from the server log: text encoder 6419.48 MB, Wan2.2 (WAN22)
+  3358.02 MB, VAE 2688.17 MB ("loaded completely; full load: True" each).
+  MemAvailable at ~500 s (VAE decode): 7,086,128 kB; after the job: 10,111,956 kB.
+
+Comparison: earlier standard rows on 2026-12-20 measured 31.86 s/it (cold, 159.40 s prompt)
+and 35.40 s/it (warm, 123.95 s prompt), and the 2026-12-19 benchmark row measured 41.5 s
+step, 97.87 s prompt (warm), 11.9 GiB peak RSS. This run measured 69.22 s/step, 509.83 s
+prompt, and 13.78 GiB peak RSS on the same VM in a slower, busier session. These are
+single runs on a shared VM, so step time and peak RAM vary between sessions.
+
+Cleanup: server stopped with kill -TERM 8345; port 8192 gave after_stop_8192=000; no
+main.py --listen process remained. Removed the test MP4, the 5 frames, and the job log.
+The manifest stayed in /tmp.
+
+Console (key lines):
+[wan-run] Preset: standard (512x320, 5 frames, 1 step(s), cfg 1.0)
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 512x320, 5 frames, 1 steps, cfg 1.0, shift 5.0, seed 42
+SUBMITTED: 4c1ba75f-b8ac-4312-b9aa-56f287e7c14e
+...
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Done. 5 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261220_004235_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_004235.mp4
+[wan-run] Batch summary:
+  1    A red ball bounces on a wooden table.             42      5       .../wan2.2_ti2v_5b_run_20261220_004235.mp4  512s
+
+Server log (key lines):
+[INFO] Total VRAM 15988 MB, total RAM 15988 MB
+[INFO] Device: cpu
+[INFO] loaded completely;  6419.48 MB loaded, full load: True
+[INFO] model_type FLOW
+[INFO] loaded completely;  3358.02 MB loaded, full load: True
+  0%|          | 0/1 [00:00<?, ?it/s]
+100%|██████████| 1/1 [01:09<00:00, 69.22s/it]
+100%|██████████| 1/1 [01:09<00:00, 69.22s/it]
+[INFO] loaded completely;  2688.17 MB loaded, full load: True
+[INFO] Prompt executed in 509.83 seconds
