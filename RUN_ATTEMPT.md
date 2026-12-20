@@ -837,3 +837,34 @@ Both runs exited 0 and passed the output check. Frames 1, 5, 9, 13, and 17 were 
 **Verdict and limit.** The longest usable shot on this CPU is 17 frames = 0.708 s at 24 fps, at 320×576, 6 steps, cfg 5.0. It takes 952 s (15.9 min) on a cold server (warm reuse saves the 2–3 min model load) and 11.57 GiB peak RAM. It is softer and more overexposed than the 9-frame clips (0.375 s, 552 s warm, 11.6 GiB). 33 frames = 1.375 s is not usable at 6 steps: it drifts into mush in the middle and took 1713 s (28.6 min). Higher steps at 33 frames were not tested. Peak RAM stayed about the same (11.57 and 11.56 GiB), so time grows faster than RAM with frame count (112 s/it at 17 frames, 200 s/it at 33 frames).
 
 **Change.** No preset was changed. A `long` preset at 320×576, 17 frames, 6 steps, cfg 5.0 (0.7 s, about 16 min cold) is proposed as an option; it was not added in this step. Full evidence: `run_attempt_artifacts/long_clips_20261220.txt`.
+
+## Image-to-video test (2026-12-20)
+
+Task: make one 320×576 still image, run image-to-video from it at 320×576, 9 frames, 6 steps, cfg 5.0 with a small motion prompt ("petals sway gently") and a big one ("camera pushes in and the flower turns"), same seed. Check whether the subject stays and whether it moves. Compare with the text-only clip of the same prompt.
+
+**Still image.** `run_attempt_artifacts/i2v_start_sunflower_320x576.png`, copied from frame 1 of the 6-step sunflower clip (`ComfyUI/output/wan_run/run_20261220_133530_00001_.png`, 320×576 RGB): a clear sunflower with yellow petals, a brown seed center, a green stem, and a soft green background. No outside image service.
+
+**How to run image-to-video on CPU.** Add `--image` to a normal run. The script copies the file to `ComfyUI/input/`, adds a `LoadImage` node, and links it to the video latent as the first frame (`start_image`). A preset sets 320×576, 9 frames, 6 steps, cfg 5.0; the still is already 320×576, so no resize is needed.
+
+```sh
+# from the fork root; about 11 min cold on this CPU VM
+bash run_gguf_comfyui.sh --cpu --preset draft \
+  --image run_attempt_artifacts/i2v_start_sunflower_320x576.png \
+  --prompt "petals sway gently" --seed 42 --port 8192
+```
+
+**Runs on CPU.** Seed 42, shift 5.0, port 8192, 320×576, 9 frames, 6 steps, cfg 5.0. Peak RAM is server VmHWM from `/proc/<pid>/status`.
+
+| Run | Mode and prompt | Server | Time | Peak RAM | Lowest free RAM | Clip | Look |
+|---|---|---|---|---|---|---|---|
+| A | image-to-video, "petals sway gently" | cold | 673 s = 11.2 min (75.91 s step) | 11.54 GiB | 5.67 GiB | 68,169 B, 9 frames | frame 1 is the still; from frame 2 the same sunflower is crisp and sharp (new clean render), petals and head shift a little (small sway) |
+| B | image-to-video, "camera pushes in and the flower turns" | warm (reused) | 632 s = 10.5 min (78.48 s step) | 11.54 GiB | 5.28 GiB | 37,548 B, 9 frames | same soft sunflower as the still, only tiny shifts; no visible push-in or turn (near-freeze) |
+| C | text-only, "petals sway gently" | cold | 662 s = 11.0 min (77.32 s step) | 11.53 GiB | 5.38 GiB | 52,910 B, 9 frames | abstract pale cream and green leaf-like petals radiating from a center; no sunflower |
+
+All runs exited 0 and passed the output check. Frames 1, 3, 5, 7, and 9 were opened for runs A and B (`i2v_small_contact.png`, `i2v_big_contact.png`, with the still at left), plus frames 2 and 9 of run A and 5 and 9 of run B at full size. For run C, frames 1, 5, and 9 were opened (`i2v_text_only_contact.png`). Numbers: frame 1 of runs A and B is almost the still (mean abs diff 0.86 of 255). Run A: frame-to-frame mean abs diff avg 9.21 of 255; sharpness (Laplacian variance) rises from 34.8 (still) and 33.6 (frame 1) to 146–390 from frame 2. Run B: frame-to-frame avg 1.96 of 255; sharpness stays 32–35 (as soft as the still). Run C: frame-to-frame avg 8.19; sharpness 126–152. The 9-frame sunflower clip with the full text prompt (warm, 6 steps) took 552 s, 11.6 GiB peak, and had frame-to-frame avg 11.92. Files (MP4s are local only, ignored by git): `run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_163536.mp4` (run A, frames `run_20261220_163536_*.png`), `run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_164800.mp4` (run B, frames `run_20261220_164800_*.png`), `run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_170026.mp4` (run C, frames `run_20261220_170026_*.png`).
+
+**Answers.** Does it keep the same subject as the still? Yes, in both image-to-video runs, in every frame: the same sunflower, framing, seed center, and stem. Does it move? With "petals sway gently", yes: a small sway and head turn, with a sudden sharpness jump from frame 1 to frame 2. With "camera pushes in and the flower turns", barely: frame-to-frame change 1.96 vs 9.21, no visible push-in or turn. The prompt wording did not control the amount of motion here. Text-only with the same short prompt gave an abstract plant pattern, not a sunflower.
+
+**Reliability and time cost.** A still plus a short motion prompt is more reliable for keeping a chosen subject and framing: the still fixes the subject, so two or three words of motion are enough, while text-only needs a full subject prompt (the earlier full sunflower prompt worked, but the short one did not). It is not more reliable for controlling how much it moves: the small prompt moved more than the big one. Time cost: none. Image-to-video took 673 s cold and 632 s warm at the same settings; text-only took 662 s cold for the same short prompt (552 s warm for the full sunflower prompt in an earlier session). Peak RAM stayed 11.53–11.54 GiB in all runs, the same as text-only (11.6 GiB).
+
+**Change.** No preset was added or changed. Full evidence: `run_attempt_artifacts/i2v_test_20261220.txt`.

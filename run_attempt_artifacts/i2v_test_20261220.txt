@@ -1,0 +1,116 @@
+Image-to-video test — 2026-12-20
+=================================
+
+Task: make one 320x576 still image, run image-to-video (TI2V) from it at
+320x576, 9 frames, 6 steps, cfg 5.0 with two motion prompts (small and big),
+same seed; check whether the subject stays and whether it moves; compare with
+the text-only clip of the same prompt.
+
+Still image: run_attempt_artifacts/i2v_start_sunflower_320x576.png
+  Copied from ComfyUI/output/wan_run/run_20261220_133530_00001_.png, frame 1 of
+  the 6-step sunflower clip (the old draft setting, 320x576, RGB, 215,209 B). It
+  shows a clear sunflower: yellow petals, a dark brown seed center with fine
+  texture, a green stem, and a soft green background. No outside image service.
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+Seed 42, shift 5.0, port 8192, 320x576, 9 frames, 6 steps, cfg 5.0 (preset draft).
+Every run exited 0 and passed the output check
+("Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.").
+Peak RAM is the ComfyUI server VmHWM from /proc/<pid>/status, sampled every 10 s
+by /tmp/monram.sh; min free RAM is MemAvailable from /proc/meminfo.
+
+1. Image-to-video, small prompt: "petals sway gently" (cold server, kept for run 2)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --image run_attempt_artifacts/i2v_start_sunflower_320x576.png --prompt "petals sway gently" --seed 42 --port 8192 --keep-server --manifest /tmp/i2v_small.json
+   Job time 673 s = 11.2 min (80.91 s/it on step 1, 75.91 s/it at the end);
+   peak VmHWM 12,097,572 kB = 11.54 GiB; min MemAvailable 5,941,540 kB = 5.67 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_163536.mp4 (68,169 B, 0.375 s at 24 fps,
+   sha256 effe0fb3f914c744cd22792265d02672149d44d61a2d64880ad4f362bd21093);
+   frames run_20261220_163536_*.png.
+   Frame 1 mean abs diff vs still: 0.86 / 255 (almost the same as the still).
+   Sharpness (Laplacian variance): still 34.8; frames 33.6, 146.3, 179.8, 189.0,
+   206.8, 201.0, 179.2, 256.1, 390.4.
+   Mean abs diff vs still per frame: 0.86, 21.51, 20.45, 22.92, 24.90, 26.27,
+   28.11, 28.65, 27.92.
+   Frame-to-frame mean abs diff: [21.53, 8.59, 7.35, 9.28, 4.66, 11.62, 2.80,
+   7.83], avg 9.21.
+   Frames 1, 3, 5, 7, 9 opened (i2v_small_contact.png, with the still at left)
+   and frames 2 and 9 at full size: frame 1 is the still; from frame 2 the same
+   sunflower appears with the same framing, brown seed center, yellow petals,
+   and green stem, but crisp and sharp (a new, cleaner render). The flower head
+   and petals shift a little across frames (visible sway). Subject: kept.
+   Motion: yes, small sway, with a sudden sharpness jump from frame 1 to frame 2.
+
+2. Image-to-video, big prompt: "camera pushes in and the flower turns" (warm reused server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --image run_attempt_artifacts/i2v_start_sunflower_320x576.png --prompt "camera pushes in and the flower turns" --seed 42 --port 8192 --manifest /tmp/i2v_big.json
+   Job time 632 s = 10.5 min (85.12 s/it on step 1, 78.48 s/it at the end);
+   peak VmHWM 12,101,056 kB = 11.54 GiB (server lifetime; run's own VmRSS peak
+   12,098,372 kB = 11.54 GiB); min MemAvailable 5,540,036 kB = 5.28 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_164800.mp4 (37,548 B, sha256
+   0cef84eb8ff108686588043c0e0aff43418af5fde60d974535251ada1007521b);
+   frames run_20261220_164800_*.png.
+   Frame 1 mean abs diff vs still: 0.86 / 255. Sharpness: 33.6, 34.5, 33.3, 32.3,
+   32.1, 34.0, 33.0, 33.4, 33.6 (same softness as the still).
+   Mean abs diff vs still per frame: 0.86, 4.67, 5.11, 5.81, 6.02, 6.76, 7.05,
+   6.80, 7.15.
+   Frame-to-frame mean abs diff: [4.68, 1.82, 1.39, 0.90, 1.76, 1.92, 1.40,
+   1.83], avg 1.96.
+   Frames 1, 3, 5, 7, 9 opened (i2v_big_contact.png, still at left) and frames
+   5 and 9 at full size: the same soft sunflower as the still; petals and the
+   head edge shift by a few pixels. No visible camera push-in and no clear turn.
+   Subject: kept. Motion: barely (near-freeze). The bigger prompt gave LESS
+   motion than the small prompt.
+
+3. Text-only with the same small prompt: "petals sway gently" (cold server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "petals sway gently" --seed 42 --port 8192 --manifest /tmp/text_small.json
+   Job time 662 s = 11.0 min (85.88 s/it on step 1, 77.32 s/it at the end);
+   peak VmHWM 12,096,132 kB = 11.53 GiB; min MemAvailable 5,638,520 kB = 5.38 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_170026.mp4 (52,910 B, sha256
+   0c099472d1d1c8de962d3ad9bd269623e535b5066f9ef187cabc0d7cdbc27e9a);
+   frames run_20261220_170026_*.png.
+   Frame-to-frame mean abs diff: [16.97, 9.94, 4.76, 9.29, 4.34, 7.38, 3.46,
+   9.39], avg 8.19. Sharpness 126-152.
+   Frames 1, 5, 9 opened: an abstract close-up of pale cream and green
+   leaf-like petals radiating from a center. No sunflower, no yellow flower,
+   no brown seed center. It shifts a little between frames. Not a sunflower.
+
+Comparison with the earlier text-only sunflower clip (full scene prompt)
+-----------------------------------------------------------------------
+Text-only "A yellow sunflower sways in a gentle breeze in a sunny garden,
+close-up." at the same 320x576, 9 frames, 6 steps, cfg 5.0, seed 42 (warm
+server, draft setting): 552 s, 11.6 GiB peak, clear sunflower close-up,
+frame-to-frame avg 11.92 (run_20261220_133530).
+
+Answers
+-------
+- Does image-to-video keep the same subject as the still? Yes, in both runs,
+  in every frame: same sunflower, same framing, seed center and stem. With the
+  small prompt the flower gets crisper from frame 2.
+- Does it move? With "petals sway gently", yes: a small sway and head turn,
+  plus a sharpness jump from frame 1 to frame 2. With "camera pushes in and
+  the flower turns", barely: f2f avg 1.96 vs 9.21, no visible push-in or turn.
+  The prompt wording did not control the amount of motion here.
+- Text-only with the same short prompt gave an abstract plant pattern, not a
+  sunflower. Text-only with a full descriptive prompt gave a clear sunflower,
+  but the prompt had to name the subject and scene.
+- Is a still plus a short motion prompt more reliable? Yes for keeping a
+  chosen subject and framing: the still fixes the subject, so a two-to-three
+  word motion prompt is enough, while text-only needs a full subject prompt
+  and can give something else. It is not more reliable for controlling motion
+  amount: the small prompt moved more than the big one.
+- Time cost: none. Image-to-video runs at the same size, frames, steps, and
+  cfg: 673 s cold (small prompt), 632 s warm (big prompt). Text-only at the
+  same settings: 662 s cold (short prompt), 552 s warm / 692 s warm in earlier
+  sessions (full sunflower prompt). Peak RAM was 11.53-11.54 GiB in all runs,
+  same as text-only (11.6 GiB).
+- No preset was added or changed. Server stopped after the runs; no ComfyUI
+  server was running after the test.
+
+Kept files (local only, gitignored)
+-----------------------------------
+- Wan2.2/run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_163536.mp4 (small prompt, 9 frames)
+- Wan2.2/run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_164800.mp4 (big prompt, 9 frames)
+- Wan2.2/run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_170026.mp4 (text-only short prompt, 9 frames)
+- ComfyUI/output/wan_run/run_20261220_163536_*.png, run_20261220_164800_*.png,
+  run_20261220_170026_*.png
+Committed evidence: i2v_start_sunflower_320x576.png, i2v_small_contact.png,
+i2v_big_contact.png, i2v_text_only_contact.png, this file.
