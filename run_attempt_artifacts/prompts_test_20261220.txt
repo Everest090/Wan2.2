@@ -1,0 +1,128 @@
+Prompt test set — 2026-12-20
+=============================
+
+Task: run four short prompts (a person talking, a product on a table, food,
+a room) at 320x576, 9 frames, 6 steps, cfg 5.0, seed 42. Run 1 cold, runs 2-4
+warm on the kept server. Judge each clip: subject appears, clear or mush,
+moves, drifts or breaks.
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+Preset draft (320x576, 9 frames, 6 steps, cfg 5.0), seed 42, shift 5.0, port 8192.
+Server started by run 1 with --keep-server and reused for runs 2-4, then stopped
+after run 4. All runs exited 0 and passed the output check
+("Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.").
+Peak RAM is the ComfyUI server VmHWM from /proc/<pid>/status, sampled every 10 s
+by /tmp/monram.sh over all four runs; min free RAM is MemAvailable from
+/proc/meminfo. No run was skipped (all were far under 25 minutes).
+
+1. Person talking — prompt: "A woman talks to the camera, close-up." (cold server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "A woman talks to the camera, close-up." --seed 42 --port 8192 --keep-server --manifest /tmp/prompt_person.json
+   Job time 651 s = 10.9 min (step 76.49 s/it first, 77.65 s/it last).
+   MP4: run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_171704.mp4 (53,360 B,
+   0.375 s at 24 fps, sha256 98ad55321314110333350bea9d8641f02801c6f8f6ac21d6e8d22e095efea296);
+   frames run_20261220_171704_*.png.
+   Frame-to-frame mean abs diff: avg 6.66 / 255 (min 1.51, max 12.63).
+   Sharpness (Laplacian variance): 178.1, 103.7, 97.8, 92.3, 88.5, 91.4, 93.8,
+   111.6, 118.5.
+   Frames 1, 3, 5, 7, 9 opened (prompts_person_contact.png) and frames 1 and 9
+   at full size: a close-up of a woman's face, filling most of the frame: dark
+   hair, eyebrows, eyes, nose, bright red lips, a warm orange background. Eyes,
+   nose, and lips are clear; the left edge and the lower left have horizontal
+   smear artifacts, and the right side shows a blurred shoulder and background.
+   Subject: yes, a face. Clear: mostly yes (soft and over-smoothed, with edge
+   smears), not mush. Motion: small head and eye shifts; the mouth stays closed
+   in every frame, so she does not visibly talk. Drift/break: stays the same
+   face over all 9 frames, no mush or collapse.
+
+2. Product on a table — prompt: "A red coffee mug sits on a wooden table." (warm reused server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "A red coffee mug sits on a wooden table." --seed 42 --port 8192 --keep-server --manifest /tmp/prompt_mug.json
+   Job time 571 s = 9.5 min (step 70.65 s/it first, 70.87 s/it last).
+   MP4: run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_172806.mp4 (61,163 B,
+   sha256 9c056cb6f2095ab1ba263a5f5b532211b0d3a44a1be9f7efb9fa97a9efc9aafa);
+   frames run_20261220_172806_*.png.
+   Frame-to-frame mean abs diff: avg 7.13 / 255 (min 5.29, max 8.59).
+   Sharpness: 176.6, 159.8, 162.3, 155.7, 153.9, 152.0, 151.5, 147.1, 147.3.
+   Frames 1, 3, 5, 7, 9 opened (prompts_mug_contact.png) and frame 5 at full
+   size: a giant red mug or cup with a white rim fills most of the frame, with
+   a bright yellow-brown wooden surface at the bottom and a blurred warm
+   background. Recognizable as a red cup on a table. Colors are heavily
+   over-saturated (pure red) with blocky, pixel-like edges and white/yellow
+   streaks on the cup. Motion: small flickers and slight shifts; mostly still.
+   Drift/break: stays a red cup in all 9 frames; no mush.
+
+3. Food — prompt: "A fresh apple on a white plate." (warm reused server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "A fresh apple on a white plate." --seed 42 --port 8192 --keep-server --manifest /tmp/prompt_food.json
+   Job time 621 s = 10.4 min (step 72.32 s/it first, 73.97 s/it last).
+   MP4: run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_173738.mp4 (32,265 B,
+   sha256 5b188b8801a41e9fe0fb3c58f131576004385ffba88abd149a37222eea1cf4f1);
+   frames run_20261220_173738_*.png.
+   Frame-to-frame mean abs diff: avg 2.57 / 255 (min 1.35, max 5.36).
+   Sharpness: 9.7, 7.0, 7.1, 6.8, 6.8, 7.1, 6.9, 6.4, 6.8.
+   Frames 1, 3, 5, 7, 9 opened (prompts_food_contact.png): a red and yellow
+   striped apple with a stem sits on a pale plate or surface, left of center,
+   against a bright white background. Clearly a fresh apple; clean colors and
+   no edge smear (the low sharpness number comes from the mostly flat white
+   background). Motion: very small shimmer and soft focus breathing; almost a
+   still photo. Drift/break: stable over all 9 frames, no mush.
+
+4. Room — prompt: "A small bedroom with a window and a bed." (warm reused server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --prompt "A small bedroom with a window and a bed." --seed 42 --port 8192 --keep-server --manifest /tmp/prompt_room.json
+   Job time 582 s = 9.7 min (step 70.94 s/it first, 71.01 s/it last).
+   MP4: run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_174800.mp4 (61,899 B,
+   sha256 55d131efaae374d3759cbeafc96d9ef9f6486de7d0acda38598ed5b4633f0847);
+   frames run_20261220_174800_*.png.
+   Frame-to-frame mean abs diff: avg 9.52 / 255 (min 6.69, max 15.16).
+   Sharpness: 643.1, 573.9, 554.1, 564.9, 556.8, 576.7, 529.3, 551.7, 577.4.
+   Frames 1, 3, 5, 7, 9 opened (prompts_room_contact.png) and frames 1 and 9 at
+   full size: a jumble of vertical panels and blocks: a tall ribbed white
+   column (like a glowing radiator or blind), a blue-framed glass panel at
+   left, a dark window-like rectangle at right, and a teal angle at the bottom
+   (like a corner of a bed or box). It loosely reads as a room corner, but no
+   bed is clearly visible, the layout makes no sense, and edges are warped.
+   Subject: only partly (a dark window-like shape, but no clear bedroom).
+   Clear: no, a confusing jumble. Motion: shapes wobble and stretch; by frame 9
+   the top turns orange and the panels bend. Drift/break: it shifts and warps
+   over the 9 frames and never settles into a bedroom.
+
+Summary of numbers
+------------------
+Run 1 person: 651 s cold, 11.56 GiB server peak RAM (all runs), f2f avg 6.66.
+Run 2 mug:    571 s warm, f2f avg 7.13.
+Run 3 food:   621 s warm, f2f avg 2.57.
+Run 4 room:   582 s warm, f2f avg 9.52.
+Lowest free RAM during the four runs: 5,689,852 kB = 5.43 GiB.
+Server VmHWM max over the four runs: 12,118,084 kB = 11.56 GiB.
+
+Verdict
+-------
+Handles at 320x576, 9 frames, 6 steps, cfg 5.0:
+- Single-object close-ups with a plain background: the apple on a white plate
+  is the cleanest clip so far (clear subject, no smear, stable), and the red
+  mug on a wooden table is recognizable (oversaturated and blocky, but the
+  subject is clear).
+- A single face close-up: the face is clear with eye and lip detail, though
+  soft, with edge smears on one side.
+- Static or near-static shots: subject stays stable over all 9 frames.
+- Motion is small: none of the four clips moves much, and prompt words like
+  "talks" do not make a mouth move.
+
+Fails or is weak at this size and step count:
+- Wide or multi-object scenes like a bedroom: the layout turns into a jumble
+  of panels and blocks, with no clear bed, and it warps over the 9 frames.
+- Fine color and edges: heavy oversaturation (pure red mug) and blocky edges.
+- Motion control from text: "talks" gave a closed mouth, "sits"/on a plate
+  gave almost still clips.
+- Note from earlier tests: a short prompt without a subject noun ("petals sway
+  gently") gave an abstract pattern; the prompt needs a clear subject noun.
+
+Kept files
+----------
+- run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_171704.mp4 (person, local only, gitignored)
+- run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_172806.mp4 (mug, local only, gitignored)
+- run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_173738.mp4 (food, local only, gitignored)
+- run_attempt_artifacts/wan2.2_ti2v_5b_run_20261220_174800.mp4 (room, local only, gitignored)
+- ComfyUI/output/wan_run/run_20261220_171704_*.png, run_20261220_172806_*.png,
+  run_20261220_173738_*.png, run_20261220_174800_*.png (9 frames each)
+- Committed evidence: prompts_person_contact.png, prompts_mug_contact.png,
+  prompts_food_contact.png, prompts_room_contact.png, this file.
+No preset was changed. Server stopped after run 4; no ComfyUI server is running.
