@@ -14,7 +14,8 @@ RUN="$SCRIPT_DIR/run_gguf_comfyui.sh"
 CLEANUP="$SCRIPT_DIR/cleanup_setup.sh"
 IMAGE="$SCRIPT_DIR/examples/i2v_input.JPG"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+STUB_PID=""
+trap 'if [ -n "$STUB_PID" ]; then kill "$STUB_PID" 2>/dev/null || true; fi; rm -rf "$TMP"' EXIT
 printf '# comment line\n\nFirst test prompt\nSecond test prompt\n' > "$TMP/prompts.txt"
 
 PASS=0
@@ -284,6 +285,124 @@ if grep -qF "Finished in manifest" "$TMP/dry-run-missing-mp4.txt"; then
 else
   ok "dry-run-missing-mp4: a finished job with a missing MP4 is not skipped"
 fi
+
+# 7d. Failed job prints the partial summary table; --continue-on-error runs the rest
+# A small Python HTTP stub stands in for ComfyUI: /system_stats answers, /prompt
+# returns a prompt id, and /history reports an execution error for the chosen job.
+cat > "$TMP/stub_comfy.py" <<'PYEOF'
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+port, mode = int(sys.argv[1]), sys.argv[2]
+state = {"n": 0}
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def do_GET(self):
+        if self.path == "/system_stats":
+            self._send(200, {})
+        elif self.path.startswith("/history/"):
+            pid = self.path.rsplit("/", 1)[-1]
+            fail = mode == "fail" or (mode == "fail-first" and pid == "p1")
+            if fail:
+                rec = {"status": {"status_str": "error", "messages": [
+                    ["execution_error", {"node_id": "8", "node_type": "KSampler",
+                                          "exception_message": "mock job failure"}]]},
+                       "outputs": {}}
+            else:
+                rec = {"status": {"status_str": "success", "messages": []}, "outputs": {}}
+            self._send(200, {pid: rec})
+        else:
+            self._send(404, {})
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        if n:
+            self.rfile.read(n)
+        state["n"] += 1
+        self._send(200, {"prompt_id": f"p{state['n']}", "number": state["n"]})
+
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+PYEOF
+start_stub() {
+  python3 "$TMP/stub_comfy.py" "$1" "$2" > "$TMP/stub_$1.log" 2>&1 &
+  STUB_PID=$!
+  local _
+  for _ in $(seq 1 25); do
+    if curl -s -m 1 -o /dev/null "http://127.0.0.1:$1/system_stats"; then return 0; fi
+    sleep 0.2
+  done
+  return 1
+}
+stop_stub() {
+  if [ -n "$STUB_PID" ]; then kill "$STUB_PID" 2>/dev/null || true; wait "$STUB_PID" 2>/dev/null || true; STUB_PID=""; fi
+}
+if ! start_stub 8197 fail; then
+  bad "stub: mock ComfyUI did not start on port 8197"
+else
+  ok "stub: mock ComfyUI started on port 8197 (always fails)"
+fi
+FAIL_RC=0
+bash "$RUN" --cpu --port 8197 --manifest "$TMP/fail_single.json" \
+  --prompt "Failing job prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/fail-single.txt" 2>&1 || FAIL_RC=$?
+if [ "$FAIL_RC" = "1" ]; then ok "fail-single: exit 1"; else bad "fail-single: exit $FAIL_RC (expected 1)"; fi
+for want in "Job failed: wan_run/run_" "Job 1 of 1 failed" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/fail-single.txt"; then ok "fail-single output has: $want"; else bad "fail-single output lacks: $want"; sed 's/^/    /' "$TMP/fail-single.txt"; fi
+done
+if grep -qE '^  1 +Failing job prompt +42 +0 +none +[0-9]+s \(failed\)$' "$TMP/fail-single.txt"; then
+  ok "fail-single: partial summary row 1 has seed, 0 frames, none, (failed)"
+else
+  bad "fail-single: partial summary row 1 is missing or wrong"
+  sed 's/^/    /' "$TMP/fail-single.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/fail_single.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "fail-single: manifest job 1 is marked failed"
+else
+  bad "fail-single: manifest job 1 is not marked failed"
+fi
+stop_stub
+if ! start_stub 8196 fail-first; then
+  bad "stub: mock ComfyUI did not start on port 8196"
+else
+  ok "stub: mock ComfyUI started on port 8196 (first job fails)"
+fi
+printf 'First failing prompt\nSecond good prompt\n' > "$TMP/continue_prompts.txt"
+CONT_RC=0
+bash "$RUN" --cpu --port 8196 --manifest "$TMP/continue.json" --continue-on-error \
+  --prompt-file "$TMP/continue_prompts.txt" --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/continue-on-error.txt" 2>&1 || CONT_RC=$?
+if [ "$CONT_RC" = "1" ]; then ok "continue-on-error: exit 1 at the end"; else bad "continue-on-error: exit $CONT_RC (expected 1)"; fi
+for want in "Job 1 failed; continuing with the remaining jobs (--continue-on-error)." \
+            "Run 2 of 2" "Batch summary:" "Batch finished with 1 failed job(s)."; do
+  if grep -qF -- "$want" "$TMP/continue-on-error.txt"; then ok "continue-on-error output has: $want"; else bad "continue-on-error output lacks: $want"; sed 's/^/    /' "$TMP/continue-on-error.txt"; fi
+done
+if grep -qE '^  1 +First failing prompt +42 +0 +none +[0-9]+s \(failed\)$' "$TMP/continue-on-error.txt"; then
+  ok "continue-on-error: summary row 1 is marked (failed)"
+else
+  bad "continue-on-error: summary row 1 is missing or wrong"
+  sed 's/^/    /' "$TMP/continue-on-error.txt"
+fi
+if grep -qE '^  2 +Second good prompt +42 +0 +none +[0-9]+s$' "$TMP/continue-on-error.txt"; then
+  ok "continue-on-error: summary row 2 ran after the failure"
+else
+  bad "continue-on-error: summary row 2 is missing or wrong"
+  sed 's/^/    /' "$TMP/continue-on-error.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/continue.json" 1 2>/dev/null | head -n 1)" = "failed" ] \
+   && [ "$(python3 "$MANIFEST_PY" status "$TMP/continue.json" 2 2>/dev/null | head -n 1)" = "finished" ]; then
+  ok "continue-on-error: manifest job 1 failed and job 2 finished"
+else
+  bad "continue-on-error: manifest statuses are wrong"
+fi
+stop_stub
 
 # 8. Bad input fails without a server
 run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"

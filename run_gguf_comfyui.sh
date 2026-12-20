@@ -41,6 +41,8 @@ SHIFT=5.0
 SEED=42
 NEGATIVE=""          # optional negative prompt (node 5); empty by default
 DRY_RUN=0            # 1 when --dry-run was given: print the plan, change nothing
+CONTINUE_ON_ERROR=0  # 1 when --continue-on-error was given: keep going after a failed job
+BATCH_FAILED=0       # number of failed jobs in this run
 PROMPT_FILE=""       # optional file with one prompt per line (blank lines and # lines skipped)
 SEEDS=""             # optional comma-separated seed list for a batch (default: --seed)
 PROMPT_LIST=()       # prompts to run in sequence (set by load_prompts)
@@ -96,6 +98,11 @@ Usage: run_gguf_comfyui.sh [options]
   --force-setup        Reinstall Python packages and re-clone ComfyUI
   --setup-only         Install weights, venv, packages, and ComfyUI, link the weights,
                        then exit (no server, no generation)
+  --continue-on-error  If a job fails, record it as failed, print the error, and run
+                       the remaining jobs. The script still exits 1 at the end and
+                       prints the full batch summary table (failed rows say
+                       "(failed)"). Without this option, a failed job stops the
+                       batch and the partial summary table prints before exit 1.
   --dry-run            Check the options, print the planned jobs and a preview
                        of the batch summary table, then exit (no installs, no
                        server, no generation, no file changes)
@@ -115,6 +122,7 @@ while [ $# -gt 0 ]; do
     --prompt) PROMPT="$2"; shift ;;
     --negative) NEGATIVE="$2"; shift ;;
     --dry-run) DRY_RUN=1 ;;
+    --continue-on-error) CONTINUE_ON_ERROR=1 ;;
     --prompt-file) PROMPT_FILE="$2"; shift ;;
     --seeds) SEEDS="$2"; shift ;;
     --manifest) MANIFEST="$2"; shift ;;
@@ -1086,12 +1094,25 @@ PYEOF
   then
     mkdir -p "$(dirname "$job_log")"
     if [ -f "$SERVER_LOG" ]; then tail -c +$((log_offset + 1)) "$SERVER_LOG" > "$job_log" 2>/dev/null || true; fi
-    python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" failed "" "" "$(( $(date +%s) - t_start ))" "$job_log" 2>/dev/null || true
+    elapsed=$(( $(date +%s) - t_start ))
+    python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" failed "" "" "$elapsed" "$job_log" 2>/dev/null || true
+    # Record the failed job in the summary table so a partial table can be printed.
+    SUM_PROMPT+=("$PROMPT")
+    SUM_SEED+=("$SEED")
+    SUM_FRAMES+=("0")
+    SUM_MP4+=("none")
+    SUM_TIME+=("${elapsed}s (failed)")
     echo "Job failed: $prefix" >&2
     if [ -s "$job_log" ]; then
       echo "Server log for this job: $job_log" >&2
       tail -n 20 "$job_log" >&2
     fi
+    if [ "$CONTINUE_ON_ERROR" = "1" ]; then
+      log "Job $JOB_NUM failed; continuing with the remaining jobs (--continue-on-error)."
+      return 1
+    fi
+    log "Job $JOB_NUM of $TOTAL_RUNS failed. Use --continue-on-error to run the remaining jobs."
+    print_summary final
     exit 1
   fi
   mkdir -p "$(dirname "$job_log")"
@@ -1143,7 +1164,7 @@ if [ "$TOTAL_RUNS" -eq 1 ]; then
     log "Skip job 1 of 1: already finished in the manifest ($JF_MP4, ${JF_SECONDS}s)"
     record_skipped_row 1 "$PROMPT" "$SEED"
   else
-    run_one "wan_run/run_${RUN_TS}"
+    if ! run_one "wan_run/run_${RUN_TS}"; then BATCH_FAILED=$((BATCH_FAILED + 1)); fi
   fi
 else
   log "Batch: ${#PROMPT_LIST[@]} prompt(s) x ${#SEED_LIST[@]} seed(s) = $TOTAL_RUNS run(s)"
@@ -1161,8 +1182,14 @@ else
       fi
       log "Run $RUN_NUM of $TOTAL_RUNS: prompt $((pi + 1)) of ${#PROMPT_LIST[@]}, seed $SEED"
       log "Prompt: $PROMPT"
-      run_one "wan_run/run_${RUN_TS}_p$((pi + 1))_n$((si + 1))_seed${SEED}"
+      if ! run_one "wan_run/run_${RUN_TS}_p$((pi + 1))_n$((si + 1))_seed${SEED}"; then
+        BATCH_FAILED=$((BATCH_FAILED + 1))
+      fi
     done
   done
 fi
 print_summary final
+if [ "$BATCH_FAILED" -gt 0 ]; then
+  log "Batch finished with $BATCH_FAILED failed job(s). See the manifest or the job logs for details."
+  exit 1
+fi

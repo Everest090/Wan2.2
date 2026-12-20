@@ -93,7 +93,7 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt \
 
 Runs prompt 1 with seed 42, prompt 1 with seed 7, prompt 2 with seed 42, then prompt 2 with seed 7. Each job has its own file prefix and MP4 name. A real 2×2 run like this took about 7 minutes here on 2026-12-19 and wrote 4 MP4s.
 
-After the run, the script prints a batch summary table with one row per job: job number, prompt (cut to 48 characters), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the same table with one row.
+After the run, the script prints a batch summary table with one row per job: job number, prompt (cut to 48 characters), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the same table with one row. If a job fails, the script still prints the table before it exits 1: the failed row shows `0` frames, `none`, and `(failed)` in the Time column. Add `--continue-on-error` to run the remaining jobs after a failure; the full table prints at the end and the script still exits 1 if any job failed.
 
 ```sh
 bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seeds 42,7 --preset draft
@@ -119,7 +119,17 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seed
   --preset draft --manifest my_batch.json
 ```
 
-If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, or a finished job whose MP4 was deleted, runs again. Skipped rows in the final summary say `(skipped)` in the Time column. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
+If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, or a finished job whose MP4 was deleted, runs again. Skipped rows in the final summary say `(skipped)` in the Time column. Failed rows say `(failed)`. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
+
+```sh
+# keep going after a failed job: the rest run, the full table prints, exit is 1
+bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
+  --preset draft --continue-on-error
+
+# rerun the same command: finished jobs are skipped, failed jobs run again
+bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt --seeds 42,7 \
+  --preset draft --continue-on-error
+```
 
 ## On an NVIDIA GPU (24 GB VRAM or more)
 

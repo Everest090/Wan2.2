@@ -1,0 +1,29 @@
+Failed-job partial summary and --continue-on-error checks (2026-12-20)
+
+Command: bash Wan2.2/test_run_options.sh
+Result: [test-all] 50 passed, 0 failed, [test-all] TEST PASSED
+
+[test-all] OK   stub: mock ComfyUI started on port 8197 (always fails)
+[test-all] OK   fail-single: exit 1
+[test-all] OK   fail-single output has: Job failed: wan_run/run_
+[test-all] OK   fail-single output has: Job 1 of 1 failed
+[test-all] OK   fail-single output has: Batch summary:
+[test-all] OK   fail-single: partial summary row 1 has seed, 0 frames, none, (failed)
+[test-all] OK   fail-single: manifest job 1 is marked failed
+[test-all] OK   stub: mock ComfyUI started on port 8196 (first job fails)
+[test-all] OK   continue-on-error: exit 1 at the end
+[test-all] OK   continue-on-error output has: Job 1 failed; continuing with the remaining jobs (--continue-on-error).
+[test-all] OK   continue-on-error output has: Run 2 of 2
+[test-all] OK   continue-on-error output has: Batch summary:
+[test-all] OK   continue-on-error output has: Batch finished with 1 failed job(s).
+[test-all] OK   continue-on-error: summary row 1 is marked (failed)
+[test-all] OK   continue-on-error: summary row 2 ran after the failure
+[test-all] OK   continue-on-error: manifest job 1 failed and job 2 finished
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+[test-all] OK   self-test-missing-prompt-file (exit 1, output has: FAIL prompt-file)
+[test-all] OK   setup-only (exit 0, output has: Setup only:)
+[test-all] OK   cleanup-dry-run (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   cleanup-dry-run-port (exit 0, output has: Dry run: nothing changed.)
+[test-all] OK   server: no ComfyUI server is running after the checks
+[test-all] 50 passed, 0 failed
+[test-all] TEST PASSED
