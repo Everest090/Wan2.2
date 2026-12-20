@@ -1,0 +1,82 @@
+Longer clip test — 17 and 33 frames — 2026-12-20
+=================================================
+
+Task: find out whether longer clips work on this CPU. Run 317x576 at 6 steps,
+cfg 5.0 with the sunflower prompt at 17 frames; if 17 frames stays clear and the
+time is reasonable, run 33 frames at the same settings. Say what the longest
+usable shot is.
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+Prompt for both runs: "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up."
+Seed 42, shift 5.0, port 8192, cold server each time (the script stops the server
+when a run ends). Output check passed on both runs:
+"Output check OK: N frames, all non-empty, none blank or frozen, MP4 decodes."
+Peak RAM is the ComfyUI server VmHWM from /proc/<pid>/status, sampled every 10 s
+by /tmp/monram.sh; min free RAM is MemAvailable from /proc/meminfo.
+
+1. 17 frames, 320x576, 6 steps, cfg 5.0 (cold server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --length 17 --prompt "<sunflower prompt>" --seed 42 --port 8192 --manifest /tmp/long_17f.json
+   Exit 0; job time 952 s = 15.9 min (step 111.74 s/it on step 1, 110.56 s/it
+   at the end; sampling done at job elapsed 13:50, VAE decode about 2 min);
+   peak VmHWM 12,130,556 kB = 11.57 GiB; min MemAvailable 5,507,640 kB = 5.25 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_154255.mp4 (122,965 B, 0.708 s at 24 fps,
+   sha256 32ad6feb6deaba5950612de6e4b6a8c4a695129e3ebd802e24475059c1a69506);
+   17 frames run_20261220_154255_*.png (320x576).
+   Frame-to-frame mean abs diff: avg 7.36 / 255 (min 1.21, max 16.17).
+   Sharpness (Laplacian variance) stays between 120 and 239 over all 17 frames.
+   Frames 1, 5, 9, 13, 17 opened (long_17f_contact.png) and all 17 in a grid
+   (long_17f_all_frames.png), plus frames 1 and 17 at full size: a bright,
+   saturated yellow sunflower close-up with visible petals and a soft yellow
+   center; a small sway; no drift into mush. It is softer and more overexposed
+   than the 9-frame clip (neon yellow-green, blue patch at top right, no brown
+   seed detail, center blown out), but it is recognizable as a flower head in
+   every frame. Usable as a 0.7 s clip; softer than the 9-frame clips.
+
+2. 33 frames, 320x576, 6 steps, cfg 5.0 (cold server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset draft --length 33 --prompt "<sunflower prompt>" --seed 42 --port 8192 --manifest /tmp/long_33f.json
+   Exit 0; job time 1713 s = 28.6 min (step 200.22 s/it on step 1, 200.30 s/it
+   at the end; sampling done at job elapsed 22:00, VAE decode about 6.5 min);
+   peak VmHWM 12,119,736 kB = 11.56 GiB; min MemAvailable 5,830,324 kB = 5.56 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_160105.mp4 (153,765 B, 1.375 s at 24 fps,
+   sha256 b7cd1920d8c839ba7413b38c5f4a6065f1dfa403823caf3f24d6fd3cc1883c60);
+   33 frames run_20261220_160105_*.png (320x576).
+   Frame-to-frame mean abs diff: avg 5.15 / 255 (min 1.16, max 12.30).
+   Sharpness (Laplacian variance) by frame: 67, 58, 58, 54, 55, 46 for frames
+   1-6, then 24, 26, 23, 12, 11, 10, 11, 11, 12, 12, 14, 12, 12, 11, 11, 12,
+   11, 10, 7, 4, 8, 12, 18, 3 for frames 7-30, then 31, 69, 84 for frames
+   31-33.
+   Frames 1, 9, 17, 25, 33 opened (long_33f_contact.png), all 33 in a grid
+   (long_33f_all_frames.png), plus frames 9, 25, 32 at full size: the flower
+   is visible in the first few frames, then drifts into yellow-green smears
+   with horizontal streaks (about frames 6-30), and recovers some petal shapes
+   in the last 3 frames. Not usable as a continuous shot.
+
+Verdict / limit
+---------------
+- Longest usable shot on this CPU: 17 frames = 0.708 s at 24 fps at 320x576,
+  6 steps, cfg 5.0. It takes 952 s (15.9 min) on a cold server; warm reuse
+  saves the model load (2-3 min). It is softer and more overexposed than the
+  9-frame clips (0.375 s, 552 s warm, 11.6 GiB).
+- 33 frames = 1.375 s drifts into mush in the middle and is not usable at
+  6 steps. It took 1713 s (28.6 min). Higher steps were not tested at 33
+  frames; they would cost more time.
+- Peak RAM stayed about the same for both (11.57 and 11.56 GiB), so time
+  grows faster than RAM with frame count (112 s/it at 17 frames, 200 s/it
+  at 33 frames, both 6 steps, 320x576).
+- No preset was changed. A `long` preset at 320x576, 17 frames, 6 steps,
+  cfg 5.0 (0.7 s, about 16 min cold) is proposed as an option; not added in
+  this step.
+- Server stopped after each run; no ComfyUI server was running after the test.
+
+Tests
+-----
+- No script, preset, or check file changed in this step.
+
+Kept files (local only, gitignored)
+-----------------------------------
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_154255.mp4 (17 frames, usable, softer)
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_160105.mp4 (33 frames, drifts into mush)
+- ComfyUI/output/wan_run/run_20261220_154255_*.png (17 frames)
+- ComfyUI/output/wan_run/run_20261220_160105_*.png (33 frames)
+- run_attempt_artifacts/long_17f_contact.png, long_17f_all_frames.png
+- run_attempt_artifacts/long_33f_contact.png, long_33f_all_frames.png

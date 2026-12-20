@@ -820,3 +820,20 @@ Both runs exited 0 and passed the output check. Lowest free RAM: 5.37 GiB (6 ste
 **Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0). Full evidence: `run_attempt_artifacts/reel_6step_test_20261220.txt`.
 
 **Still limited on CPU.** A short prompt with one clear subject can still come out as a smear at both 6 and 8 steps (the car prompt). Only the sunflower prompt is proven clear. 50 steps and GPU mode were not run.
+
+## Longer clips: 17 and 33 frames (2026-12-20)
+
+Task: find out whether longer clips work on this CPU. Run 320×576, 6 steps, cfg 5.0 with the sunflower prompt at 17 frames; if 17 frames stays clear and the time is reasonable, run 33 frames at the same settings. Say plainly what the longest usable shot is.
+
+**Runs on CPU.** Prompt for both: "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up." Seed 42, shift 5.0, port 8192, cold server each time (the script stops the server when a run ends). Peak RAM is server VmHWM from `/proc/<pid>/status`.
+
+| Run | Settings | Server | Time | Peak RAM | Lowest free RAM | Clip | Look |
+|---|---|---|---|---|---|---|---|
+| 17 frames | 320×576, 17 frames, 6 steps, cfg 5.0 | cold | 952 s = 15.9 min (110.56 s step; decode about 2 min) | 11.57 GiB | 5.25 GiB | 122,965 B, 17 frames, 0.708 s at 24 fps | bright, saturated sunflower close-up, visible petals, small sway; stable over all 17 frames, softer and more overexposed than the 9-frame clip (usable) |
+| 33 frames | 320×576, 33 frames, 6 steps, cfg 5.0 | cold | 1713 s = 28.6 min (200.30 s step; decode about 6.5 min) | 11.56 GiB | 5.56 GiB | 153,765 B, 33 frames, 1.375 s at 24 fps | flower in the first few frames, then drifts into yellow-green smears with horizontal streaks (about frames 6–30), some petal shapes return in the last 3 frames (not usable) |
+
+Both runs exited 0 and passed the output check. Frames 1, 5, 9, 13, and 17 were opened for the 17-frame run, and frames 1, 9, 17, 25, and 33 for the 33-frame run (`run_attempt_artifacts/long_17f_contact.png`, `long_33f_contact.png`), plus all frames in grids (`long_17f_all_frames.png`, `long_33f_all_frames.png`). Frame-to-frame mean abs diff was 7.36 of 255 for 17 frames (avg) and 5.15 for 33 frames. Sharpness (Laplacian variance) stayed between 120 and 239 over all 17 frames. For 33 frames it was 46–67 in frames 1–6, then dropped to 3–26 for frames 7–30, and rose to 31–84 in frames 31–33. Files: `wan2.2_ti2v_5b_run_20261220_154255.mp4` (17 frames, `run_20261220_154255_*.png`) and `wan2.2_ti2v_5b_run_20261220_160105.mp4` (33 frames, `run_20261220_160105_*.png`).
+
+**Verdict and limit.** The longest usable shot on this CPU is 17 frames = 0.708 s at 24 fps, at 320×576, 6 steps, cfg 5.0. It takes 952 s (15.9 min) on a cold server (warm reuse saves the 2–3 min model load) and 11.57 GiB peak RAM. It is softer and more overexposed than the 9-frame clips (0.375 s, 552 s warm, 11.6 GiB). 33 frames = 1.375 s is not usable at 6 steps: it drifts into mush in the middle and took 1713 s (28.6 min). Higher steps at 33 frames were not tested. Peak RAM stayed about the same (11.57 and 11.56 GiB), so time grows faster than RAM with frame count (112 s/it at 17 frames, 200 s/it at 33 frames).
+
+**Change.** No preset was changed. A `long` preset at 320×576, 17 frames, 6 steps, cfg 5.0 (0.7 s, about 16 min cold) is proposed as an option; it was not added in this step. Full evidence: `run_attempt_artifacts/long_clips_20261220.txt`.
