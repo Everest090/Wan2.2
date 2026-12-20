@@ -778,3 +778,24 @@ All runs exited 0 and passed the output check. Lowest free RAM in the 6-step run
 **Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0; up from 149 checks). Full evidence: `run_attempt_artifacts/draft_standard_presets_20261220.txt`.
 
 **Still limited on CPU.** `draft` is no longer a tiny, fast smoke check: it is a 9-minute vertical clip on this CPU VM. 256×160 gave blurry clips at 4 and 6 steps, cfg 5.0, so the small size was dropped from `draft`. `standard` (512×320, 5 frames, 8 steps, cfg 5.0) was not run with the new values. 50 steps and GPU mode were not run.
+
+## Standard preset test (2026-12-20)
+
+Task: run `standard` with its new values (512×320, 5 frames, 8 steps, cfg 5.0) on the same sunflower prompt and seed 42, check the frames, raise steps if blurry (up to two more runs), compare it with `reel`, and change it to the clear 6-step setting if it is not worth its cost.
+
+**Runs on CPU.** Same prompt, seed 42, shift 5.0. Peak RAM is server VmHWM from `/proc/<pid>/status`.
+
+| Run | Settings | Server | Time | Peak RAM | Clip | Look |
+|---|---|---|---|---|---|---|
+| standard 1 | 512×320, 5 frames, 8 steps, cfg 5.0 | cold | 591 s (55.24 s step) | 11.60 GiB | 20,377 B, 5 frames | soft sunflower: petals and a smooth brown seed blob, no detail (blurry) |
+| standard 2 | 512×320, 5 frames, 12 steps, cfg 5.0 | cold | 812 s (54.83 s step) | 11.59 GiB | 44,691 B, 5 frames | clear sunflower: yellow petals, dark brown seed center with fine seed texture, green background; petals slightly motion-blurred |
+
+Both runs exited 0 and passed the output check. Lowest free RAM: 5.62 GiB (8 steps) and 5.76 GiB (12 steps). Frames 1, 3, and 5 were opened for each run. Files: `wan2.2_ti2v_5b_run_20261220_135529.mp4` (8 steps, frames `run_20261220_135529_*.png`) and `wan2.2_ti2v_5b_run_20261220_140700.mp4` (12 steps, frames `run_20261220_140700_*.png`).
+
+**Comparison with `reel` and cost.** `reel` at 8 steps, cfg 5.0 gave a clear 9-frame, 320×576 clip in 692 s on a warm server (14.40 GiB peak RAM). The 6-step setting gave a clear 9-frame, 320×576 clip in 552 s on a warm server (11.6 GiB peak RAM). `standard` at 12 steps gave a clear 5-frame, 512×320 clip in 812 s on a cold server (about 750 s warm); it is landscape, but it gives fewer frames (5 vs 9; 0.208 s vs 0.375 s at 24 fps) in more time than `reel`, and less than half the frames per second. It is not better per second than `reel` or the 6-step setting, so it is not worth its cost.
+
+**Fix.** `standard` now sets 320×576, 9 frames, 6 steps, cfg 5.0, the same as `draft`. Final presets: `draft` 320×576, 9 frames, 6 steps, cfg 5.0; `standard` 320×576, 9 frames, 6 steps, cfg 5.0; `reel` 320×576, 9 frames, 8 steps, cfg 5.0. The help text, README.md, EXAMPLES.md, RUN_ON_GPU.md, and `test_run_options.sh` were updated to match.
+
+**Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0). Full evidence: `run_attempt_artifacts/standard_preset_20261220.txt`.
+
+**Still limited on CPU.** `draft` and `standard` are now the same setting (320×576, 9 frames, 6 steps, cfg 5.0); no preset gives a 512×320 landscape clip that is worth its cost on this CPU. 50 steps and GPU mode were not run.

@@ -628,15 +628,15 @@ else
 fi
 run_fail "check-bad-preset" "Unknown --preset value" bash "$RUN" --dry-run --preset turbo
 
-# 7h-2. --preset draft (320x576, 9 frames, 6 steps, cfg 5.0) and --preset standard (512x320, 5 frames, 8 steps, cfg 5.0)
+# 7h-2. --preset draft and --preset standard (320x576, 9 frames, 6 steps, cfg 5.0)
 run_step "dry-run-draft" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
   --cpu --preset draft --manifest "$TMP/draft_dry.json"
 output_has "dry-run-draft" "Preset: draft (320x576, 9 frames, 6 step(s), cfg 5.0)"
 output_has "dry-run-draft" "Settings: 320x576, 9 frames, 6 steps, cfg 5.0, shift 5.0"
 run_step "dry-run-standard" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
   --cpu --preset standard --manifest "$TMP/standard_dry.json"
-output_has "dry-run-standard" "Preset: standard (512x320, 5 frames, 8 step(s), cfg 5.0)"
-output_has "dry-run-standard" "Settings: 512x320, 5 frames, 8 steps, cfg 5.0, shift 5.0"
+output_has "dry-run-standard" "Preset: standard (320x576, 9 frames, 6 step(s), cfg 5.0)"
+output_has "dry-run-standard" "Settings: 320x576, 9 frames, 6 steps, cfg 5.0, shift 5.0"
 emit_preset_check() {  # emit_preset_check NAME W H L STEPS CFG
   local name="$1" w="$2" h="$3" l="$4" s="$5" c="$6"
   if bash "$RUN" --emit-workflow "test_$name" --preset "$name" > "$TMP/wf_$name.json" 2> "$TMP/wf_$name.err"; then
@@ -672,7 +672,7 @@ PYEOF
   fi
 }
 emit_preset_check draft 320 576 9 6 5.0
-emit_preset_check standard 512 320 5 8 5.0
+emit_preset_check standard 320 576 9 6 5.0
 
 # 7i. Poll timeout and retries: a dead server fails fast, a network error is retried
 run_step "dry-run-poll" "Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)" \

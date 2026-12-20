@@ -1,0 +1,54 @@
+Standard preset test — 2026-12-20
+=================================
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+Prompt for all runs: "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up."
+Seed 42, shift 5.0, port 8192. Output check passed on every run
+("Output check OK: ... all non-empty, none blank or frozen, MP4 decodes.").
+Peak RAM is the ComfyUI server VmHWM (peak resident set) from /proc/<pid>/status,
+sampled every 10 s by /tmp/monram.sh; min free RAM is MemAvailable from /proc/meminfo.
+
+1. Standard run 1: --preset standard (then 512x320, 5 frames, 8 steps, cfg 5.0), cold server
+   Command: bash run_gguf_comfyui.sh --cpu --preset standard --prompt "<sunflower prompt>" --seed 42 --port 8192 --manifest /tmp/standard_8step_cfg5.json
+   Exit 0; wall time 591 s (step 55.24 s/it); peak VmHWM 12,163,312 kB = 11.60 GiB; min MemAvailable 5.62 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_135529.mp4 (20,377 B), 5 frames run_20261220_135529_*.png (512x320).
+   Frame-to-frame mean abs diff: avg 7.42 / 255 (min 5.22, max 10.12); channel std 71.1-96.9.
+   Frames 1, 3, 5 opened: a sunflower is visible, but it is very soft: the seed center is a
+   smooth brown blob with no detail, the petals are soft, the background is flat green. Blurry.
+
+2. Standard run 2: --preset standard --steps 12 (512x320, 5 frames, 12 steps, cfg 5.0), cold server, kept running
+   Command: bash run_gguf_comfyui.sh --cpu --preset standard --steps 12 --prompt "<sunflower prompt>" --seed 42 --port 8192 --keep-server --manifest /tmp/standard_12step_cfg5.json
+   Exit 0; wall time 812 s (step 54.83 s/it); peak VmHWM 12,149,532 kB = 11.59 GiB; min MemAvailable 5.76 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_140700.mp4 (44,691 B), 5 frames run_20261220_140700_*.png (512x320).
+   Frame-to-frame mean abs diff: avg 7.96 / 255 (min 6.19, max 9.85); channel std 60.7-86.7.
+   Frames 1, 3, 5 opened: clear sunflower: yellow petals, a dark brown seed center with fine
+   seed texture, and a soft green background. The petals are slightly motion-blurred. Usable.
+
+Comparison (same prompt, seed, CPU)
+-----------------------------------
+- reel, 8 steps, cfg 5.0: 320x576, 9 frames (0.375 s), 692 s warm, 14.40 GiB peak, clear.
+- 6 steps, cfg 5.0 (now draft and standard): 320x576, 9 frames (0.375 s), 552 s warm, 11.6 GiB peak, clear.
+- standard, 12 steps, cfg 5.0: 512x320, 5 frames (0.208 s), 812 s cold (about 750 s warm), 11.59 GiB peak, clear.
+Per second, standard at 12 steps gives fewer frames (5 vs 9) in more time than reel (about 0.0062 frames/s
+vs 0.0130 for reel and 0.0163 for the 6-step setting). It is landscape and has a detailed seed center,
+but it is not better per second than reel or the 6-step setting. Not worth its cost.
+
+Verdict / change
+----------------
+- standard is changed to the tested-clear 6-step setting: 320x576, 9 frames, 6 steps, cfg 5.0
+  (the same as draft).
+- Final presets: draft 320x576, 9 frames, 6 steps, cfg 5.0; standard 320x576, 9 frames, 6 steps, cfg 5.0;
+  reel 320x576, 9 frames, 8 steps, cfg 5.0.
+- --preset help text, README.md, EXAMPLES.md, RUN_ON_GPU.md, RUN_ATTEMPT.md, and test_run_options.sh updated.
+
+Tests
+-----
+- bash ci_check.sh: 23 passed, 0 failed, CI CHECK PASSED, exit 0 (/tmp/ci_std.log).
+- bash test_run_options.sh: 157 passed, 0 failed, TEST PASSED, exit 0 (/tmp/test_std.log).
+- Server stopped after the runs; no ComfyUI server was running during the tests.
+
+Kept files (local only, gitignored)
+-----------------------------------
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_135529.mp4 (512x320, 5 frames, 8 steps, blurry)
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_140700.mp4 (512x320, 5 frames, 12 steps, clear)
+- ComfyUI/output/wan_run/run_20261220_135529_*.png, run_20261220_140700_*.png
