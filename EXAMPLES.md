@@ -13,6 +13,9 @@ bash Wan2.2/run_gguf_comfyui.sh --self-test
 
 # check the main script options in one command (149 checks; no server, no generation; needs the installed setup)
 bash Wan2.2/test_run_options.sh
+
+# light CI check (shell syntax, --dry-run, --emit-workflow; needs no weights, ComfyUI, or venv)
+bash Wan2.2/ci_check.sh
 ```
 
 ## See the plan first

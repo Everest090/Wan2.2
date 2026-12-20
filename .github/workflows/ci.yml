@@ -1,0 +1,16 @@
+name: CI
+
+# Light check only: shell syntax, Python helper compile, --dry-run, and
+# --emit-workflow. It needs no model weights, no ComfyUI, no venv, and no GPU,
+# starts no server, and runs no generation.
+on:
+  push:
+  pull_request:
+
+jobs:
+  light-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Light checks (no weights, no generation)
+        run: bash ci_check.sh

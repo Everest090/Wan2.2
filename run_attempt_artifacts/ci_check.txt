@@ -1,0 +1,51 @@
+Light CI check (2026-12-20)
+
+Files added: ci_check.sh, .github/workflows/ci.yml
+
+Run in the repo (with weights present): bash ci_check.sh
+  [ci] OK   bash -n run_gguf_comfyui.sh
+  [ci] OK   bash -n cleanup_setup.sh
+  [ci] OK   bash -n test_run_options.sh
+  [ci] OK   bash -n ci_check.sh
+  [ci] OK   py_compile batch_manifest.py
+  [ci] OK   py_compile cleanup_outputs.py
+  [ci] OK   py_compile download_ti2v5b_gguf.py
+  [ci] OK   py_compile fix_decord_metadata.py
+  [ci] OK   dry-run
+  [ci] OK   dry-run output has: Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)
+  [ci] OK   dry-run output has: Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0
+  [ci] OK   dry-run output has: Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)
+  [ci] OK   dry-run output has: Batch summary (preview):
+  [ci] OK   dry-run wrote no manifest
+  [ci] OK   dry-run-batch
+  [ci] OK   dry-run-batch output has: Job 4: prompt 2, seed 7 -> prefix wan_run/run_
+  [ci] OK   dry-run-batch output has: Negative prompt: <empty>
+  [ci] OK   bad preset exits 2 with Unknown --preset value
+  [ci] OK   --emit-workflow plain (valid JSON, 10 nodes, no LoadImage)
+  [ci] OK   --emit-workflow reel (valid JSON, 320x576, 9 frames, 1 step, cfg 1.0)
+  [ci] OK   --emit-workflow image (valid JSON, 11 nodes, LoadImage -> start_image, size from image)
+  [ci] OK   batch_manifest.py key, init, status, update
+  [ci] OK   cleanup_outputs.py keeps the newest 2 runs
+  [ci] 23 passed, 0 failed
+  [ci] CI CHECK PASSED
+  exit 0 (23 passed, 0 failed)
+
+Run from a temp copy with NO weights, NO .venv, NO ComfyUI (only the scripts and examples):
+  copied files: run_gguf_comfyui.sh batch_manifest.py cleanup_outputs.py ci_check.sh cleanup_setup.sh
+                test_run_options.sh download_ti2v5b_gguf.py fix_decord_metadata.py examples/
+  [ci] 23 passed, 0 failed
+  [ci] CI CHECK PASSED
+  exit 0
+
+What ci_check.sh checks (no model weights, no ComfyUI, no venv, no GPU, no server):
+- bash -n on run_gguf_comfyui.sh, cleanup_setup.sh, test_run_options.sh, ci_check.sh
+- py_compile on batch_manifest.py, cleanup_outputs.py, download_ti2v5b_gguf.py, fix_decord_metadata.py
+- --dry-run --preset reel: plan lines, poll line, batch summary preview, no manifest written
+- --dry-run with a prompt file and seeds: 4 planned jobs; bad preset exits 2
+- --emit-workflow plain (10 nodes, no LoadImage), reel (320x576, 9 frames, 1 step, cfg 1.0),
+  and --image examples/i2v_input.JPG (11 nodes, LoadImage -> start_image, size from image);
+  all links point to existing nodes, sizes are multiples of 32, frames are 4n+1
+- batch_manifest.py key/init/status/update in a temp folder
+- cleanup_outputs.py keeps the newest 2 of 3 runs in temp folders
+
+Note: the GitHub Actions workflow was not run on GitHub (local commits only, no push).

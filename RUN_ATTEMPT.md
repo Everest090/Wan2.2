@@ -637,6 +637,19 @@ Checked on 2026-12-20 (`test_run_options.sh` section 7m, temp folders and mock s
 
 After the checks the real output folders still held their 11 MP4s and 30 PNGs. No real generation was made for this step; `--keep-last` was run only with temp folders. `bash Wan2.2/test_run_options.sh`: **149 passed, 0 failed**, `TEST PASSED`, exit 0 (up from 138 checks). Saved output: `run_attempt_artifacts/keep_last_cleanup_check.txt`.
 
+## Light CI check (2026-12-20)
+
+The full option test `test_run_options.sh` needs the installed setup (weights, venv, ComfyUI), so it cannot run on a fresh checkout or in plain CI. I added `ci_check.sh` and a GitHub Actions workflow `.github/workflows/ci.yml` that runs it on push and pull request. The check needs only bash, python3, and the repo files: no model weights, no ComfyUI, no venv, and no GPU. It starts no server and runs no generation. It does:
+
+- `bash -n` on `run_gguf_comfyui.sh`, `cleanup_setup.sh`, `test_run_options.sh`, and `ci_check.sh`;
+- `python3 -m py_compile` on `batch_manifest.py`, `cleanup_outputs.py`, `download_ti2v5b_gguf.py`, and `fix_decord_metadata.py`;
+- `--dry-run --cpu --preset reel --prompt ...`: checks the preset and settings lines, the poll line, the batch summary preview, and that no manifest file is written;
+- `--dry-run` with a prompt file and two seeds: 4 planned jobs, job 4 line, empty negative prompt; a bad preset name exits 2;
+- `--emit-workflow` plain (10 nodes, no LoadImage), `--preset reel` (320×576, 9 frames, 1 step, cfg 1.0), and `--image examples/i2v_input.JPG` (11 nodes, LoadImage linked to `start_image`, size from the image); the JSON is checked for one latent/KSampler/SaveImage node, links to existing nodes, sizes that are multiples of 32, frame counts that are 4n+1, and the expected node values;
+- the manifest helper (`key`, `init`, `status`, `update`) and the cleanup helper (`--keep 2` of 3 old runs) in temp folders.
+
+Checked on 2026-12-20: `bash Wan2.2/ci_check.sh` passed **23 of 23**, `CI CHECK PASSED`, exit 0. I also copied only the scripts and `examples/` to a temp folder with no weights, `.venv`, or `ComfyUI`, and it passed 23 of 23 there too. `ci_check.sh` is not part of `test_run_options.sh`; the 149-check suite is unchanged. The GitHub Actions workflow was not run on GitHub, because these commits are local only. Saved output: `run_attempt_artifacts/ci_check.txt`.
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -658,6 +671,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `blank_frozen_frame_check.txt` — blank and frozen frame checks on 2026-12-20: `test_run_options.sh` 128/128, section 7k stub checks (flat gray frames and identical frames fail the output check with exit 1 and a failed manifest row; good frames pass with the new output line), and notes.
 - `ram_warning_check.txt` — RAM warning checks on 2026-12-20: `test_run_options.sh` 138/138, section 7l checks (default RAM line, forced warning, off, bad value), the forced warning in the good-output stub run, current MemTotal/MemAvailable, and notes.
 - `keep_last_cleanup_check.txt` — old-output cleanup checks on 2026-12-20: `test_run_options.sh` 149/149, section 7m checks (helper keeps newest N MP4s and frame sets, protected run kept, dry-run preview deletes nothing, bad value, stub run deletes older outputs in temp folders), real output counts after the checks, and notes.
+- `ci_check.txt` — light CI check on 2026-12-20: `ci_check.sh` 23/23 in the repo and from a temp copy without weights, `.venv`, or `ComfyUI`, with the list of checks and a note that the GitHub Actions workflow was not run on GitHub.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
