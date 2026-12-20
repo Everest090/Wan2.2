@@ -8,6 +8,7 @@
 #   bash Wan2.2/run_gguf_comfyui.sh --gpu --width 704 --height 480 --length 81 --steps 30
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset draft
 #   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel   # vertical 9:16-style
+#   bash Wan2.2/run_gguf_comfyui.sh --cpu --preset long   # 17 frames (0.7 s)
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --seeds 42,7,123
 #   bash Wan2.2/run_gguf_comfyui.sh --prompt-file prompts.txt --manifest my_batch.json
 #   bash Wan2.2/run_gguf_comfyui.sh --check       # verify only
@@ -22,7 +23,7 @@ COMFY="$WORKSPACE/ComfyUI"
 MARKER="$VENV/.wan_comfyui_ready"
 
 MODE="auto"          # auto | cpu | gpu
-PRESET=""            # optional CPU preset: draft | standard | reel
+PRESET=""            # optional CPU preset: draft | standard | long | reel
 PROMPT="Two anthropomorphic cats in comfy boxing gear and bright gloves fight intensely on a spotlighted stage."
 IMAGE=""             # optional start image for TI2V (copied to ComfyUI/input)
 IMAGE_NAME=""
@@ -76,17 +77,20 @@ usage() {
   cat <<'EOF'
 Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
-  --preset NAME        CPU preset: draft and standard (320x576, 9 frames, 6 steps,
-                       cfg 5.0), or reel (320x576, 9 frames, 8 steps, cfg 5.0;
-                       vertical). All three use cfg 5.0 (the model config value;
-                       it recommends 50 steps); 1 step with cfg 1.0 gives a
-                       blurry picture. On this CPU VM, 6 steps took about 9 min
-                       and 8 steps about 11.5 min. On a sunflower prompt, 6 and
+  --preset NAME        CPU preset, all at cfg 5.0 (the model config value;
+                       it recommends 50 steps): draft and standard (320x576,
+                       9 frames, 6 steps, about 9 min warm), long (320x576, 17
+                       frames, 6 steps, 0.7 s at 24 fps, about 16 min cold,
+                       softer and more overexposed than the 9-frame clips; 33
+                       frames drifts into mush), or reel (320x576, 9 frames, 8
+                       steps, vertical, about 11.5 min warm). 1 step with cfg
+                       1.0 gives a blurry picture. On a sunflower prompt, 6 and
                        8 steps both gave a clear clip; on a car prompt, both 6
-                       and 8 steps gave a smear. So 6 steps is not proven clear
-                       for every prompt, and reel keeps 8 steps. Explicit
-                       --width/--height/--length/--steps/--cfg values override
-                       it.
+                       and 8 steps gave a smear, so 6 steps is not proven clear
+                       for every prompt and reel keeps 8 steps. Single-object
+                       and face close-ups work best; wide scenes fail (see
+                       CPU_COST.md). Explicit --width/--height/--length/
+                       --steps/--cfg values override it.
   --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
   --negative TEXT      Negative prompt (default: empty)
   --prompt-file PATH   Read prompts from PATH: one prompt per line. Blank lines and
@@ -188,8 +192,9 @@ if [ -n "$PRESET" ]; then
   case "$PRESET" in
     draft)    P_W=320; P_H=576; P_L=9; P_S=6; P_C=5.0 ;;
     standard) P_W=320; P_H=576; P_L=9; P_S=6; P_C=5.0 ;;
+    long)     P_W=320; P_H=576; P_L=17; P_S=6; P_C=5.0 ;;
     reel)     P_W=320; P_H=576; P_L=9; P_S=8; P_C=5.0 ;;
-    *) echo "Unknown --preset value: '$PRESET' (use draft, standard, or reel)" >&2; exit 2 ;;
+    *) echo "Unknown --preset value: '$PRESET' (use draft, standard, long, or reel)" >&2; exit 2 ;;
   esac
   if [ "$WIDTH_SET" = "0" ]; then WIDTH="$P_W"; WIDTH_SET=1; fi
   if [ "$HEIGHT_SET" = "0" ]; then HEIGHT="$P_H"; HEIGHT_SET=1; fi
