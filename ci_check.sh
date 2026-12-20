@@ -54,8 +54,8 @@ done
 # 3. --dry-run prints the plan and writes nothing
 step dry-run "Dry run complete. Nothing was changed." bash "$RUN" --dry-run --cpu \
   --preset reel --prompt "A red ball bounces on a wooden table." --manifest "$TMP/dry.json"
-for want in "Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)" \
-            "Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0" \
+for want in "Preset: reel (320x576, 9 frames, 8 step(s), cfg 5.0)" \
+            "Settings: 320x576, 9 frames, 8 steps, cfg 5.0, shift 5.0" \
             "Poll: every 10s, give up after 120s with no answer, 1 retry attempt(s)" \
             "Batch summary (preview):"; do
   if grep -qF -- "$want" "$TMP/dry-run.txt"; then ok "dry-run output has: $want"; else bad "dry-run output lacks: $want"; sed 's/^/    /' "$TMP/dry-run.txt"; fi
@@ -117,8 +117,8 @@ if len(lat) == 1:
     elif mode == "reel":
         if (w, h, n) != (320, 576, 9):
             print(f"reel latent is {w}x{h}, {n} frames; expected 320x576, 9"); bad += 1
-        if ks[0]["inputs"]["steps"] != 1 or abs(float(ks[0]["inputs"]["cfg"]) - 1.0) > 1e-9:
-            print("reel KSampler is not 1 step, cfg 1.0"); bad += 1
+        if ks[0]["inputs"]["steps"] != 8 or abs(float(ks[0]["inputs"]["cfg"]) - 5.0) > 1e-9:
+            print("reel KSampler is not 8 steps, cfg 5.0"); bad += 1
     elif mode == "image":
         if len(wf) != 11 or len(img) != 1:
             print("image workflow must have 11 nodes and one LoadImage"); bad += 1
@@ -142,7 +142,7 @@ PYEOF
   fi
 }
 emit_check plain "10 nodes, no LoadImage" --prompt "CI prompt"
-emit_check reel "320x576, 9 frames, 1 step, cfg 1.0" --preset reel --prompt "CI prompt"
+emit_check reel "320x576, 9 frames, 8 steps, cfg 5.0" --preset reel --prompt "CI prompt"
 emit_check image "11 nodes, LoadImage -> start_image, size from image" --image "$IMAGE" --prompt "CI prompt"
 
 # 6. Manifest helper: key, init, status, update (temp folder only)

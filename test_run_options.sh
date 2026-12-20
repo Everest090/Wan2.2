@@ -499,7 +499,7 @@ bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" --poll-interval
   > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
 if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 for want in "Output check OK: 5 frames, all non-empty, none blank or frozen, MP4 decodes." "STATUS: success" "Batch summary:" \
-            "WARNING: low RAM:" "measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard)"; do
+            "WARNING: low RAM:" "measured CPU peak RAM is 12.4 GiB (draft) to 14.4 GiB (reel at 8 steps)"; do
   if grep -qF -- "$want" "$TMP/good-output.txt"; then ok "good-output output has: $want"; else bad "good-output output lacks: $want"; sed 's/^/    /' "$TMP/good-output.txt"; fi
 done
 if grep -qE '^  1 +Good output prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/good-output.txt"; then
@@ -586,11 +586,11 @@ EOF
 fi
 cleanup_new_outputs
 
-# 7h. --preset reel (vertical 320x576, 9 frames, 1 step, cfg 1.0) and a bad preset name
+# 7h. --preset reel (vertical 320x576, 9 frames, 8 steps, cfg 5.0) and a bad preset name
 run_step "dry-run-reel" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run \
   --cpu --preset reel --manifest "$TMP/reel_dry.json"
-output_has "dry-run-reel" "Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)"
-output_has "dry-run-reel" "Settings: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0"
+output_has "dry-run-reel" "Preset: reel (320x576, 9 frames, 8 step(s), cfg 5.0)"
+output_has "dry-run-reel" "Settings: 320x576, 9 frames, 8 steps, cfg 5.0, shift 5.0"
 if [ ! -e "$TMP/reel_dry.json" ]; then
   ok "dry-run-reel: no manifest file was written"
 else
@@ -613,12 +613,12 @@ if len(ks) != 1:
     print("expected one KSampler node"); bad += 1
 else:
     i = ks[0]["inputs"]
-    if i["steps"] != 1 or abs(float(i["cfg"]) - 1.0) > 1e-9:
-        print(f"KSampler has {i['steps']} step(s), cfg {i['cfg']}; expected 1 step, cfg 1.0"); bad += 1
+    if i["steps"] != 8 or abs(float(i["cfg"]) - 5.0) > 1e-9:
+        print(f"KSampler has {i['steps']} step(s), cfg {i['cfg']}; expected 8 steps, cfg 5.0"); bad += 1
 sys.exit(1 if bad else 0)
 PYEOF
 )"; then
-    ok "--emit-workflow --preset reel (320x576, 9 frames, 1 step, cfg 1.0)"
+    ok "--emit-workflow --preset reel (320x576, 9 frames, 8 steps, cfg 5.0)"
   else
     bad "--emit-workflow --preset reel: $OUT"
   fi
@@ -678,7 +678,7 @@ fi
 output_has "dry-run-ram" "GiB available of "
 run_step "dry-run-ram-warn" "WARNING: low RAM:" bash "$RUN" --dry-run --cpu --preset reel \
   --ram-warn-gb 9999 --manifest "$TMP/ram_dry.json"
-output_has "dry-run-ram-warn" "measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard)"
+output_has "dry-run-ram-warn" "measured CPU peak RAM is 12.4 GiB (draft) to 14.4 GiB (reel at 8 steps)"
 run_step "dry-run-ram-off" "Dry run complete. Nothing was changed." bash "$RUN" --dry-run --cpu --preset reel \
   --ram-warn-gb 0 --manifest "$TMP/ram_dry.json"
 if grep -qF "RAM: " "$TMP/dry-run-ram-off.txt" || grep -qF "WARNING: low RAM:" "$TMP/dry-run-ram-off.txt"; then

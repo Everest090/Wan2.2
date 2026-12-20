@@ -78,7 +78,11 @@ Usage: run_gguf_comfyui.sh [options]
   --cpu | --gpu        Force CPU or GPU mode (default: auto-detect)
   --preset NAME        CPU preset: draft (256x160, 5 frames, 1 step, cfg 1.0),
                        standard (512x320, 5 frames, 1 step, cfg 1.0), or reel
-                       (320x576, 9 frames, 1 step, cfg 1.0; vertical). Explicit
+                       (320x576, 9 frames, 8 steps, cfg 5.0; vertical). draft
+                       and standard are fast smoke checks: 1 step gives a blurry
+                       picture. reel uses 8 steps and cfg 5.0 (the model config
+                       recommends 50 steps, cfg 5.0), which gives a recognizable
+                       subject in about 11.5 min on this CPU VM. Explicit
                        --width/--height/--length/--steps/--cfg values override it.
   --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
   --negative TEXT      Negative prompt (default: empty)
@@ -112,7 +116,7 @@ Usage: run_gguf_comfyui.sh [options]
                        not retried. Frames from a failed attempt are removed first.
   --ram-warn-gb F      Warn before the run when available RAM is below F GiB
                        (default 14; 0 = no warning). Measured CPU peak RAM is
-                       12.4 GiB (reel) to 13.8 GiB (standard) on this VM.
+                       12.4 GiB (draft) to 14.4 GiB (reel at 8 steps) on this VM.
   --keep-last N        After each finished job, keep only the newest N runs of
                        frames (ComfyUI/output/wan_run) and MP4 files; delete older
                        ones. Default 0 = keep all. Files from the current run are
@@ -180,7 +184,7 @@ if [ -n "$PRESET" ]; then
   case "$PRESET" in
     draft)    P_W=256; P_H=160; P_L=5; P_S=1; P_C=1.0 ;;
     standard) P_W=512; P_H=320; P_L=5; P_S=1; P_C=1.0 ;;
-    reel)     P_W=320; P_H=576; P_L=9; P_S=1; P_C=1.0 ;;
+    reel)     P_W=320; P_H=576; P_L=9; P_S=8; P_C=5.0 ;;
     *) echo "Unknown --preset value: '$PRESET' (use draft, standard, or reel)" >&2; exit 2 ;;
   esac
   if [ "$WIDTH_SET" = "0" ]; then WIDTH="$P_W"; WIDTH_SET=1; fi
@@ -213,7 +217,7 @@ fi
 log() { echo "[wan-run] $*"; }
 
 # Warn when available RAM is below RAM_WARN_GB (default 14). CPU runs on this VM
-# measured 12.4 GiB (reel) to 13.8 GiB (standard) peak server RAM, so a low-RAM
+# measured 12.4 GiB (draft) to 14.4 GiB (reel, 8 steps) peak server RAM, so a low-RAM
 # machine can be killed for running out of memory. Linux /proc/meminfo only;
 # prints nothing on other systems. 0 turns the warning off.
 ram_warning() {
@@ -225,7 +229,7 @@ ram_warning() {
   total_gb=$(awk -v k="$total_kb" 'BEGIN {printf "%.1f", k / 1048576}')
   if awk -v a="$avail_kb" -v w="$RAM_WARN_GB" 'BEGIN {exit !(a < w * 1048576)}'; then
     log "WARNING: low RAM: ${avail_gb} GiB available of ${total_gb} GiB total (warning limit ${RAM_WARN_GB} GiB)."
-    log "WARNING: measured CPU peak RAM is 12.4 GiB (reel) to 13.8 GiB (standard), and a larger size or more frames needs more. The run may be killed for running out of memory."
+    log "WARNING: measured CPU peak RAM is 12.4 GiB (draft) to 14.4 GiB (reel at 8 steps), and a larger size or more frames needs more. The run may be killed for running out of memory."
   elif [ "$RAM_WARN_GB" != "0" ]; then
     log "RAM: ${avail_gb} GiB available of ${total_gb} GiB total (warning limit ${RAM_WARN_GB} GiB)."
   fi
