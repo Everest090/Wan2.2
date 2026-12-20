@@ -1,0 +1,79 @@
+Reel 6-step test with a new prompt — 2026-12-20
+================================================
+
+Task: test whether the reel preset can drop to 6 steps. Run reel at 6 steps
+(320x576, 9 frames, cfg 5.0) with a new prompt (not the sunflower), check the
+frames for clarity, and compare with the 8-step sunflower clip. Keep 8 steps if
+6 steps is worse on the new prompt.
+
+Machine: Freebuff CPU VM, 4 vCPU, 15.6 GiB RAM, no NVIDIA GPU. Kept .venv (8.1 GB).
+Prompt for both new runs: "A red sports car drives slowly along a winding mountain
+road, side view." Seed 42, shift 5.0, port 8192, cold server each time (the server
+was stopped between the runs). Output check passed on every run
+("Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.").
+Peak RAM is the ComfyUI server VmHWM from /proc/<pid>/status, sampled every 10 s
+by /tmp/monram.sh; min free RAM is MemAvailable from /proc/meminfo.
+
+1. reel at 6 steps, cfg 5.0 (cold server)
+   Command: bash run_gguf_comfyui.sh --cpu --preset reel --steps 6 --prompt "<car prompt>" --seed 42 --port 8192 --manifest /tmp/reel_6step_car.json
+   Exit 0; job time 702 s (step 76.88 s/it at the end, 80.56 s/it on step 1);
+   peak VmHWM 12,122,616 kB = 11.56 GiB; min MemAvailable 5,627,440 kB = 5.37 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_150843.mp4 (168,397 B), 9 frames
+   run_20261220_150843_*.png (320x576).
+   Frame-to-frame mean abs diff: avg 16.85 / 255 (min 12.13, max 26.61);
+   frame 1 mean RGB [58.7, 68.3, 62.8], std [73.1, 73.6, 72.9].
+   Frames 1, 3, 5, 7, 9 opened (contact sheet reel_6step_car_contact.png), and
+   frames 1 and 5 at full size: a smear of colorful smeared blocks (blue, green,
+   yellow, red) with a red band and a dark circle near the bottom. No recognizable
+   car, road, or mountain scene. Very blurry. Not usable.
+
+2. reel at 8 steps, cfg 5.0 (cold server; same prompt, to separate the prompt from the step count)
+   Command: bash run_gguf_comfyui.sh --cpu --preset reel --prompt "<car prompt>" --seed 42 --port 8192 --manifest /tmp/reel_8step_car.json
+   Exit 0; job time 811 s (step 76.40 s/it at the end, 80.52 s/it on step 1);
+   peak VmHWM 12,105,732 kB = 11.54 GiB; min MemAvailable 6,217,924 kB = 5.93 GiB.
+   MP4: wan2.2_ti2v_5b_run_20261220_152218.mp4 (175,192 B), 9 frames
+   run_20261220_152218_*.png (320x576).
+   Frame-to-frame mean abs diff: avg 16.83 / 255 (min 10.73, max 33.84);
+   frame 1 mean RGB [73.2, 78.7, 69.3], std [77.6, 75.9, 75.1].
+   Frames 1, 3, 5, 7, 9 opened (contact sheet reel_8step_car_contact.png), and
+   frames 1 and 5 at full size: a red car body with a wheel is a little more
+   defined at the bottom, but the rest is still a smear of colored blocks. No
+   recognizable road or mountain scene. Blurry. Not usable.
+
+Comparison with the 8-step sunflower clip
+-----------------------------------------
+- Sunflower prompt, 6 steps, cfg 5.0 (320x576, 9 frames, warm): 552 s, 11.6 GiB
+  peak, clear sunflower close-up.
+- Sunflower prompt, 8 steps, cfg 5.0 (320x576, 9 frames, warm): 692 s, 14.40 GiB
+  peak, clear sunflower close-up.
+- Car prompt, 6 steps, cfg 5.0 (320x576, 9 frames, cold): 702 s, 11.56 GiB peak,
+  smear, no recognizable car.
+- Car prompt, 8 steps, cfg 5.0 (320x576, 9 frames, cold): 811 s, 11.54 GiB peak,
+  slightly more defined red car body and wheel, still a smear.
+
+Verdict / change
+----------------
+- 6 steps was not clear on the new prompt, so it is not as clear as the 8-step
+  sunflower clip. The same prompt at 8 steps also failed (only a little more
+  defined), so the blur comes from the prompt plus the small 320x576, few-step
+  CPU setting, not from 6 steps alone.
+- reel stays at 8 steps: 320x576, 9 frames, 8 steps, cfg 5.0.
+- Final presets: draft 320x576, 9 frames, 6 steps, cfg 5.0; standard 320x576,
+  9 frames, 6 steps, cfg 5.0; reel 320x576, 9 frames, 8 steps, cfg 5.0.
+- draft, standard, and reel do not use one setting. Clarify in docs that the
+  6-step preset was only proven clear on the sunflower prompt.
+- --preset help text, README.md, EXAMPLES.md, RUN_ON_GPU.md, and RUN_ATTEMPT.md
+  updated. test_run_options.sh checks still match (presets unchanged).
+- Server stopped after the runs; no ComfyUI server was running after the test.
+
+Tests
+-----
+- bash ci_check.sh: see RUN_ATTEMPT.md section "Reel 6-step test with a new prompt
+  (2026-12-20)" for the counts after this change.
+
+Kept files (local only, gitignored)
+-----------------------------------
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_150843.mp4 (6 steps, car prompt, smear)
+- Wan2.2/wan2.2_ti2v_5b_run_20261220_152218.mp4 (8 steps, car prompt, smear)
+- ComfyUI/output/wan_run/run_20261220_150843_*.png, run_20261220_152218_*.png
+- run_attempt_artifacts/reel_6step_car_contact.png, reel_8step_car_contact.png

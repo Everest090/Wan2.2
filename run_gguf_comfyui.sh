@@ -79,12 +79,14 @@ Usage: run_gguf_comfyui.sh [options]
   --preset NAME        CPU preset: draft and standard (320x576, 9 frames, 6 steps,
                        cfg 5.0), or reel (320x576, 9 frames, 8 steps, cfg 5.0;
                        vertical). All three use cfg 5.0 (the model config value;
-                       it recommends 50 steps), which gives a recognizable
-                       subject; 1 step with cfg 1.0 gives a blurry picture. draft
-                       and standard run the reel setting at 6 steps: clear, about
-                       9 min on this CPU VM. reel uses 8 steps: about 11.5 min.
-                       Explicit --width/--height/--length/--steps/--cfg values
-                       override it.
+                       it recommends 50 steps); 1 step with cfg 1.0 gives a
+                       blurry picture. On this CPU VM, 6 steps took about 9 min
+                       and 8 steps about 11.5 min. On a sunflower prompt, 6 and
+                       8 steps both gave a clear clip; on a car prompt, both 6
+                       and 8 steps gave a smear. So 6 steps is not proven clear
+                       for every prompt, and reel keeps 8 steps. Explicit
+                       --width/--height/--length/--steps/--cfg values override
+                       it.
   --prompt TEXT        Text prompt (default: the two-cat boxing prompt)
   --negative TEXT      Negative prompt (default: empty)
   --prompt-file PATH   Read prompts from PATH: one prompt per line. Blank lines and

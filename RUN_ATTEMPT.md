@@ -799,3 +799,24 @@ Both runs exited 0 and passed the output check. Lowest free RAM: 5.62 GiB (8 ste
 **Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0). Full evidence: `run_attempt_artifacts/standard_preset_20261220.txt`.
 
 **Still limited on CPU.** `draft` and `standard` are now the same setting (320×576, 9 frames, 6 steps, cfg 5.0); no preset gives a 512×320 landscape clip that is worth its cost on this CPU. 50 steps and GPU mode were not run.
+
+## Reel 6-step test with a new prompt (2026-12-20)
+
+Task: test whether `reel` can drop to 6 steps. Run `reel` at 6 steps (320×576, 9 frames, cfg 5.0) with a new prompt (not the sunflower), check the frames for clarity, compare it with the 8-step sunflower clip, and keep 8 steps if 6 steps is worse on the new prompt.
+
+**Runs on CPU.** Prompt for both new runs: "A red sports car drives slowly along a winding mountain road, side view." Seed 42, shift 5.0, port 8192, cold server each time (the server was stopped between the runs). Peak RAM is server VmHWM from `/proc/<pid>/status`.
+
+| Run | Settings | Server | Time | Peak RAM | Clip | Look |
+|---|---|---|---|---|---|---|
+| reel 6 steps | 320×576, 9 frames, 6 steps, cfg 5.0 | cold | 702 s (76.88 s step) | 11.56 GiB | 168,397 B, 9 frames | smear of colorful blocks, red band and dark circle near the bottom, no recognizable car (very blurry) |
+| reel 8 steps | 320×576, 9 frames, 8 steps, cfg 5.0 | cold | 811 s (76.40 s step) | 11.54 GiB | 175,192 B, 9 frames | red car body and wheel a little more defined at the bottom, rest still a smear, no recognizable road or mountain scene (blurry) |
+
+Both runs exited 0 and passed the output check. Lowest free RAM: 5.37 GiB (6 steps) and 5.93 GiB (8 steps). Frames 1, 3, 5, 7, and 9 were opened for both runs (`run_attempt_artifacts/reel_6step_car_contact.png`, `reel_8step_car_contact.png`), and frames 1 and 5 at full size. Frame-to-frame mean abs diff was 16.85 of 255 for 6 steps and 16.83 for 8 steps (more change than the sunflower clip's 7.41, and the changes are mostly smearing). Files: `wan2.2_ti2v_5b_run_20261220_150843.mp4` (6 steps, frames `run_20261220_150843_*.png`) and `wan2.2_ti2v_5b_run_20261220_152218.mp4` (8 steps, frames `run_20261220_152218_*.png`).
+
+**Comparison and verdict.** On the sunflower prompt, 6 steps (552 s warm, 11.6 GiB) and 8 steps (692 s warm, 14.40 GiB) both gave a clear clip. On the car prompt, 6 steps gave a smear and was not clear. The same prompt at 8 steps also gave a smear, only slightly more defined, so the blur comes from the prompt plus the small, few-step CPU setting, not from 6 steps alone. 6 steps is not proven clear for other prompts, so `reel` stays at 8 steps. `draft`, `standard`, and `reel` do not use one setting.
+
+**Change.** No preset value changed: `draft` 320×576, 9 frames, 6 steps, cfg 5.0; `standard` 320×576, 9 frames, 6 steps, cfg 5.0; `reel` 320×576, 9 frames, 8 steps, cfg 5.0. The help text, README.md, EXAMPLES.md, RUN_ON_GPU.md, and this file now state that the 6-step setting is only proven clear on the sunflower prompt. The `test_run_options.sh` checks still match the presets (unchanged).
+
+**Tests.** `bash ci_check.sh`: 23 passed, 0 failed (`CI CHECK PASSED`, exit 0). `bash test_run_options.sh`: 157 passed, 0 failed (`TEST PASSED`, exit 0). Full evidence: `run_attempt_artifacts/reel_6step_test_20261220.txt`.
+
+**Still limited on CPU.** A short prompt with one clear subject can still come out as a smear at both 6 and 8 steps (the car prompt). Only the sunflower prompt is proven clear. 50 steps and GPU mode were not run.

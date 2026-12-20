@@ -30,13 +30,13 @@ Prints the size, settings, and planned job lines, then exits. No setup, no serve
 
 ## CPU presets
 
-All three presets use cfg 5.0 (the model config value; the config recommends 50 steps) and 6 or 8 steps, so the subject is visible. The first presets used 1 step, cfg 1.0, which gave a blurry picture. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
+All three presets use cfg 5.0 (the model config value; the config recommends 50 steps) and 6 or 8 steps. The first presets used 1 step, cfg 1.0, which gave a blurry picture. Clear output also depends on the prompt: on a car prompt on 2026-12-20, 6 steps (702 s cold, 11.56 GiB peak RAM) and 8 steps (811 s cold, 11.54 GiB peak RAM) both gave a smear, so `reel` stays at 8 steps and the 6-step `draft`/`standard` setting is only proven clear on the sunflower prompt. Explicit `--width`, `--height`, `--length`, `--steps`, and `--cfg` values override the preset, in any order.
 
 | Preset | Size | Frames | Steps | cfg | Measured row |
 |---|---|---|---|---|---|
 | `draft` | 320×576 | 9 | 6 | 5.0 | 552 s on a warm reused server, 74.81 s step, 11.6 GiB peak server RAM (2026-12-20, sunflower prompt): clear sunflower close-up, same look as `reel` and 140 s faster |
 | `standard` | 320×576 | 9 | 6 | 5.0 | same setting as `draft` (552 s on a warm server, 11.6 GiB peak, clear sunflower); the earlier 512×320, 5 frames setting was run at 8 steps (591 s, 11.60 GiB peak, blurry) and 12 steps (812 s cold, 11.59 GiB peak, clear) |
-| `reel` | 320×576 | 9 | 8 | 5.0 | 692 s on a warm server, 73.80 s step, 14.40 GiB peak RAM (2026-12-20, 8 steps): clear sunflower close-up; vertical, close to 9:16 |
+| `reel` | 320×576 | 9 | 8 | 5.0 | 692 s on a warm server, 73.80 s step, 14.40 GiB peak RAM (2026-12-20, 8 steps, sunflower prompt): clear sunflower close-up; vertical, close to 9:16. Kept at 8 steps after a 6-step run with a car prompt gave a smear (702 s cold, 11.56 GiB peak RAM), as did 8 steps on that prompt (811 s cold, 11.54 GiB peak RAM) |
 
 A preset sets width and height, so it takes priority over the size from `--image`. Pass `--width` or `--height` to change one side.
 
