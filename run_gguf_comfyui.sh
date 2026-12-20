@@ -1027,9 +1027,41 @@ else
   curl -s -o /dev/null "http://127.0.0.1:$PORT/system_stats" || { echo "ComfyUI did not start in time." >&2; tail -n 20 "$SERVER_LOG" >&2; exit 1; }
 fi
 
+# Mark the current job (JOB_NUM) as failed: update the manifest, add a "(failed)" row to
+# the batch summary, print the error and job log tail, then continue with the next job
+# (--continue-on-error) or print the partial table and exit 1.
+# Uses these run_one locals: t_start, prefix, job_log.
+# Arg 1: frames found on disk. Arg 2: output check reason (empty for a submit error).
+finish_failed_job() {
+  local frames_found="$1" reason="${2:-}" elapsed
+  elapsed=$(( $(date +%s) - t_start ))
+  python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" failed "$frames_found" "" "$elapsed" "$job_log" 2>/dev/null || true
+  if [ -n "$reason" ]; then
+    echo "Output check failed: $reason" >&2
+  fi
+  echo "Job failed: $prefix" >&2
+  if [ -s "$job_log" ]; then
+    echo "Server log for this job: $job_log" >&2
+    tail -n 20 "$job_log" >&2
+  fi
+  SUM_PROMPT+=("$PROMPT")
+  SUM_SEED+=("$SEED")
+  SUM_FRAMES+=("$frames_found")
+  SUM_MP4+=("none")
+  SUM_TIME+=("${elapsed}s (failed)")
+  if [ "$CONTINUE_ON_ERROR" = "1" ]; then
+    log "Job $JOB_NUM failed; continuing with the remaining jobs (--continue-on-error)."
+    return 1
+  fi
+  log "Job $JOB_NUM of $TOTAL_RUNS failed. Use --continue-on-error to run the remaining jobs."
+  print_summary final
+  exit 1
+}
+
 # ---------- 7. submit workflow and wait ----------
 # Run one job: emit the workflow for PREFIX (which carries PROMPT and SEED), wait, and
-# write the frames and the MP4.
+# write the frames and the MP4. The job is marked finished only after the output
+# check passes (expected frame count, non-empty frames, and an MP4 that decodes).
 run_one() {
   local prefix="$1"
   local run_base out_dir mp4 workflow_json frames ffmpeg mp4_disp elapsed
@@ -1094,26 +1126,8 @@ PYEOF
   then
     mkdir -p "$(dirname "$job_log")"
     if [ -f "$SERVER_LOG" ]; then tail -c +$((log_offset + 1)) "$SERVER_LOG" > "$job_log" 2>/dev/null || true; fi
-    elapsed=$(( $(date +%s) - t_start ))
-    python3 "$MANIFEST_HELPER" update "$MANIFEST_PATH" "$JOB_NUM" failed "" "" "$elapsed" "$job_log" 2>/dev/null || true
-    # Record the failed job in the summary table so a partial table can be printed.
-    SUM_PROMPT+=("$PROMPT")
-    SUM_SEED+=("$SEED")
-    SUM_FRAMES+=("0")
-    SUM_MP4+=("none")
-    SUM_TIME+=("${elapsed}s (failed)")
-    echo "Job failed: $prefix" >&2
-    if [ -s "$job_log" ]; then
-      echo "Server log for this job: $job_log" >&2
-      tail -n 20 "$job_log" >&2
-    fi
-    if [ "$CONTINUE_ON_ERROR" = "1" ]; then
-      log "Job $JOB_NUM failed; continuing with the remaining jobs (--continue-on-error)."
-      return 1
-    fi
-    log "Job $JOB_NUM of $TOTAL_RUNS failed. Use --continue-on-error to run the remaining jobs."
-    print_summary final
-    exit 1
+    finish_failed_job 0 ""
+    return 1
   fi
   mkdir -p "$(dirname "$job_log")"
   if [ -f "$SERVER_LOG" ]; then tail -c +$((log_offset + 1)) "$SERVER_LOG" > "$job_log" 2>/dev/null || true; fi
@@ -1138,6 +1152,28 @@ PYEOF
   else
     log "No ffmpeg (PATH or imageio-ffmpeg) or single frame. Frames are in $out_dir (files ${run_base}_*.png)"
   fi
+
+  # ---------- 8b. verify the output before marking the job finished ----------
+  # Pass only when the expected number of PNG frames exists, no frame is empty,
+  # and the MP4 exists and decodes with ffmpeg.
+  local empty_frames verify_err=""
+  empty_frames=$(find "$out_dir" -maxdepth 1 -name "${run_base}_*.png" -size 0 2>/dev/null | wc -l | tr -d ' ')
+  if [ "$frames" -ne "$LENGTH" ]; then
+    verify_err="expected $LENGTH PNG frame(s), found $frames"
+  elif [ "$empty_frames" -ne 0 ]; then
+    verify_err="$empty_frames PNG frame file(s) are empty"
+  elif [ ! -s "$mp4" ]; then
+    verify_err="MP4 file is missing or empty: $mp4"
+  elif [ -z "$ffmpeg" ] || [ ! -x "$ffmpeg" ]; then
+    verify_err="cannot decode the MP4: ffmpeg not found"
+  elif ! "$ffmpeg" -v error -xerror -i "$mp4" -f null - >/dev/null 2>&1; then
+    verify_err="MP4 does not decode with ffmpeg: $mp4"
+  fi
+  if [ -n "$verify_err" ]; then
+    finish_failed_job "$frames" "$verify_err"
+    return 1
+  fi
+  log "Output check OK: $frames frames, all non-empty, MP4 decodes."
 
   # Record this job in the manifest and in the summary table printed after the run.
   t_end="$(date +%s)"

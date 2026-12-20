@@ -101,7 +101,7 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --prompt-file prompts.txt \
 
 Runs prompt 1 with seed 42, prompt 1 with seed 7, prompt 2 with seed 42, then prompt 2 with seed 7. Each job has its own file prefix and MP4 name. A real 2×2 run like this took about 7 minutes here on 2026-12-19 and wrote 4 MP4s.
 
-After the run, the script prints a batch summary table with one row per job: job number, prompt (cut to 48 characters), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the same table with one row. If a job fails, the script still prints the table before it exits 1: the failed row shows `0` frames, `none`, and `(failed)` in the Time column. Add `--continue-on-error` to run the remaining jobs after a failure; the full table prints at the end and the script still exits 1 if any job failed.
+After the run, the script prints a batch summary table with one row per job: job number, prompt (cut to 48 characters), seed, frames written, MP4 path (`none` if no MP4 was made), and job time in seconds. A single run prints the same table with one row. If a job fails, the script still prints the table before it exits 1: the failed row shows `none` for the MP4 and `(failed)` in the Time column (with the frames found, `0` for a submit failure). Add `--continue-on-error` to run the remaining jobs after a failure; the full table prints at the end and the script still exits 1 if any job failed.
 
 ```sh
 bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seeds 42,7 --preset draft
@@ -127,7 +127,9 @@ bash Wan2.2/run_gguf_comfyui.sh --dry-run --cpu --prompt-file prompts.txt --seed
   --preset draft --manifest my_batch.json
 ```
 
-If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, or a finished job whose MP4 was deleted, runs again. Skipped rows in the final summary say `(skipped)` in the Time column. Failed rows say `(failed)`. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
+A job is marked `finished` only after an output check passes: the expected number of PNG frames (`--length`) must exist, each frame file must be non-empty, and the MP4 must exist and decode with ffmpeg. If any check fails, the script prints `Output check failed: ...` with the reason (for example `expected 5 PNG frame(s), found 0` or `MP4 does not decode with ffmpeg`), marks the job `failed` in the manifest, and shows it as `(failed)` in the summary table with `none` for the MP4.
+
+If you omit `--manifest`, a rerun of the same settings, prompts, and seeds finds the same manifest by itself. A job is skipped only when its status is `finished` and its MP4 (if it had one) is still on disk. A failed job, an output check failure, or a finished job whose MP4 was deleted runs again. Skipped rows in the final summary say `(skipped)` in the Time column. Failed rows say `(failed)`. If all jobs are skipped, the script skips setup and does not start the server. The manifest is written after each job starts, finishes, or fails.
 
 ```sh
 # keep going after a failed job: the rest run, the full table prints, exit is 1
@@ -205,6 +207,7 @@ The kept CPU package list is saved in `run_attempt_artifacts/venv_freeze_kept_in
 - CPU runs are small (256×160, 5 frames, 1–3 steps in the script runs; the benchmark went up to 768×480, 5 frames, 1 step). The README settings (1280×704, 121 frames, 50 steps) were not run on CPU.
 - The size taken from an image (`--image` without `--width`/`--height`) was run for real once on CPU: a 100×50 PNG gave 96×64 (5 frames, 1 step, cfg 1.0, exit 0, 121 s, valid 96×64 MP4). The large example image (832×1104 -> 832×1120) was checked by `--self-test` and `--emit-workflow` only, not run.
 - Both CPU presets ran for real: on 2026-12-19 `--preset draft` in a 2-job CPU batch (exit 0, 2 MP4s, 131 s and 70 s) and `--preset standard` in a single CPU run (exit 0, 5 frames, MP4, 131 s). On 2026-12-20 each preset ran cold then warm on a kept server: draft 131 s → 70 s, standard 161 s → 131 s. A later standard run measured 69.22 s for its single step and 13.78 GiB peak server RAM (VmHWM). Both pass `--dry-run`, `--emit-workflow`, and `--self-test`.
+- Output verification is tested on CPU and with a stub: the 0-frame and broken-MP4 cases run against a mock ComfyUI stub, not a real failing ComfyUI run. One real CPU run passed the new check (5 non-empty frames, decodable MP4).
 - Not built: a `--ui` option, a batch CSV export (the manifest is JSON), a hash-pinned package lock file, other GGUF quant files, the official non-GGUF weights, and multi-line prompts (one prompt per line in `--prompt-file`).
 - `--self-test` and `test_run_options.sh` pass only on an installed setup; run `--setup-only` first on a fresh machine or after a cleanup.
 - Weights, `ComfyUI/`, and `.venv` are local only (not in git, not kept by a Freebuff workspace restore).

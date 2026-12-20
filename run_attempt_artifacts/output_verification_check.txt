@@ -1,0 +1,73 @@
+Output verification checks (2026-12-20)
+
+Change: a job is marked finished only when the expected frame count exists, each
+frame is non-empty, and the MP4 decodes with ffmpeg. Otherwise the job is marked
+failed, the reason is printed, and the summary table shows it as (failed).
+
+=== 1. bash Wan2.2/test_run_options.sh (mock ComfyUI stub, no model generation) ===
+[test-all] OK   stub: mock ComfyUI started on port 8197 (always fails)
+[test-all] OK   fail-single: exit 1
+[test-all] OK   fail-single output has: Job failed: wan_run/run_
+[test-all] OK   fail-single output has: Job 1 of 1 failed
+[test-all] OK   fail-single output has: Batch summary:
+[test-all] OK   fail-single: partial summary row 1 has seed, 0 frames, none, (failed)
+[test-all] OK   fail-single: manifest job 1 is marked failed
+[test-all] OK   stub: mock ComfyUI started on port 8196 (first job fails)
+[test-all] OK   continue-on-error: exit 1 at the end
+[test-all] OK   continue-on-error output has: Job 1 failed; continuing with the remaining jobs (--continue-on-error).
+[test-all] OK   continue-on-error output has: Run 2 of 2
+[test-all] OK   continue-on-error output has: Batch summary:
+[test-all] OK   continue-on-error output has: Batch finished with 1 failed job(s).
+[test-all] OK   continue-on-error: summary row 1 is marked (failed)
+[test-all] OK   continue-on-error: summary row 2 ran after the failure and passed the output check
+[test-all] OK   continue-on-error: manifest job 1 failed and job 2 finished
+[test-all] OK   stub: mock ComfyUI started on port 8195 (good output)
+[test-all] OK   good-output: exit 0
+[test-all] OK   good-output output has: Output check OK: 5 frames, all non-empty, MP4 decodes.
+[test-all] OK   good-output output has: STATUS: success
+[test-all] OK   good-output output has: Batch summary:
+[test-all] OK   good-output: summary row has 5 frames, MP4 path, and time (not failed)
+[test-all] OK   good-output: manifest job 1 is finished with 5 frames and an existing MP4
+[test-all] OK   stub: mock ComfyUI started on port 8194 (0 frames)
+[test-all] OK   zero-output: exit 1
+[test-all] OK   zero-output output has: Output check failed: expected 5 PNG frame(s), found 0
+[test-all] OK   zero-output output has: Job failed: wan_run/run_
+[test-all] OK   zero-output output has: Job 1 of 1 failed
+[test-all] OK   zero-output output has: Batch summary:
+[test-all] OK   zero-output: summary row shows 0 frames, none, (failed)
+[test-all] OK   zero-output: manifest job 1 is marked failed
+[test-all] OK   stub: mock ComfyUI started on port 8193 (good frames, broken MP4 decode)
+[test-all] OK   broken-mp4: exit 1
+[test-all] OK   broken-mp4 output has: Output check failed: MP4 does not decode with ffmpeg
+[test-all] OK   broken-mp4 output has: Job failed: wan_run/run_
+[test-all] OK   broken-mp4 output has: Batch summary:
+[test-all] OK   broken-mp4: summary row shows 5 frames, none, (failed)
+[test-all] OK   broken-mp4: manifest job 1 is marked failed
+[test-all] OK   check-bad-seeds (exit 1, output has: FAIL seeds)
+
+[test-all] 72 passed, 0 failed
+[test-all] TEST PASSED
+
+=== 2. Real CPU run with the new output check (no stub) ===
+Command: bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --preset draft \
+           --manifest /tmp/verify_real.json --prompt "A red ball bounces on a wooden table."
+Preset draft: 256x160, 5 frames, 1 step, cfg 1.0, shift 5.0, seed 42.
+Exit code: 0
+Console key lines:
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 256x160, 5 frames, 1 steps, cfg 1.0, shift 5.0, seed 42
+STATUS: success
+OUTPUTS: 5 frames
+[wan-run] Job log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/run_logs/run_20261220_011059.log
+[wan-run] Done. 5 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261220_011059_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_011059.mp4
+[wan-run] Output check OK: 5 frames, all non-empty, MP4 decodes.
+[wan-run] Batch summary:
+  1    A red ball bounces on a wooden table.             42      5       .../wan2.2_ti2v_5b_run_20261220_011059.mp4  182s
+ComfyUI server log: step 1/1 [00:22<00:00, 22.31s/it]; Prompt executed in 178.39 seconds.
+Output checks: 5 PNG frames, 5 non-empty; MP4 6,743 bytes, sha256 e533a5a28ed0d2013d97f949f6eb2cbc329297a7954250e3a099d5cdb34b91c8,
+  ffmpeg (venv imageio-ffmpeg) decode exit 0, 5 frames at 256x160, 24 fps.
+Manifest (/tmp/verify_real.json): job 1 status finished, frames 5, seconds 182, MP4 path recorded.
+Server stopped by itself (it was started without --keep-server): no main.py --listen process,
+  port 8192 gave HTTP 000.
+Cleanup: removed the test MP4, the 5 frame PNGs, and the job log after the check.

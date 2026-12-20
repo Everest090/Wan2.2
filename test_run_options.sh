@@ -5,7 +5,11 @@
 # --dry-run (with the batch summary table preview and manifest resume preview),
 # the batch manifest helper (init/status/update/resume), --setup-only,
 # cleanup_setup.sh --dry-run, and bad-input failures.
-# Starts no server and runs no generation. Writes only to a temp folder.
+# Also checks failed jobs and --continue-on-error, and output verification
+# (good output, 0 frames, broken MP4) against a mock ComfyUI stub that writes
+# test frames into ComfyUI/output/. It starts no ComfyUI server and runs no
+# model generation. It writes only to a temp folder, plus test frames/MP4s/logs
+# that it removes again before it ends.
 # Usage: bash test_run_options.sh   (from the repo root or from Wan2.2/)
 set -uo pipefail
 
@@ -286,15 +290,53 @@ else
   ok "dry-run-missing-mp4: a finished job with a missing MP4 is not skipped"
 fi
 
-# 7d. Failed job prints the partial summary table; --continue-on-error runs the rest
+# 7d. Failed job prints the partial summary table; --continue-on-error runs the rest;
+# output verification (good output, 0 frames, broken MP4).
 # A small Python HTTP stub stands in for ComfyUI: /system_stats answers, /prompt
 # returns a prompt id, and /history reports an execution error for the chosen job.
+# In "good" mode (and for job 2 in "fail-first" mode) it writes the expected number
+# of small valid PNG frames for the workflow's SaveImage prefix into ComfyUI/output/,
+# so the real script encodes the MP4 and runs its output check. "zero" writes no
+# frames. All generated frames, MP4s, and job logs are removed at the end.
+COMFY_DIR="$(dirname "$SCRIPT_DIR")/ComfyUI"
+PRE_FRAMES="$TMP/pre_frames.txt"; PRE_MP4="$TMP/pre_mp4.txt"; PRE_LOGS="$TMP/pre_logs.txt"
+find "$COMFY_DIR/output/wan_run" -maxdepth 1 -type f -name '*.png' 2>/dev/null | sort > "$PRE_FRAMES" || true
+find "$SCRIPT_DIR" -maxdepth 1 -type f -name 'wan2.2_ti2v_5b_*.mp4' 2>/dev/null | sort > "$PRE_MP4" || true
+find "$SCRIPT_DIR/run_attempt_artifacts/run_logs" -maxdepth 1 -type f -name '*.log' 2>/dev/null | sort > "$PRE_LOGS" || true
+cleanup_new_outputs() {
+  find "$COMFY_DIR/output/wan_run" -maxdepth 1 -type f -name '*.png' 2>/dev/null | sort | comm -13 "$PRE_FRAMES" - | while IFS= read -r f; do rm -f "$f"; done
+  find "$SCRIPT_DIR" -maxdepth 1 -type f -name 'wan2.2_ti2v_5b_*.mp4' 2>/dev/null | sort | comm -13 "$PRE_MP4" - | while IFS= read -r f; do rm -f "$f"; done
+  find "$SCRIPT_DIR/run_attempt_artifacts/run_logs" -maxdepth 1 -type f -name '*.log' 2>/dev/null | sort | comm -13 "$PRE_LOGS" - | while IFS= read -r f; do rm -f "$f"; done
+}
 cat > "$TMP/stub_comfy.py" <<'PYEOF'
-import json, sys
+import json, os, struct, sys, zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-port, mode = int(sys.argv[1]), sys.argv[2]
+port, mode, comfy = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 state = {"n": 0}
+
+def make_png(w=32, h=32):
+    raw = (b"\x00" + bytes((200, 60, 40)) * w) * h
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+PNG = make_png()
+
+def write_frames(prompt):
+    save = [n for n in prompt.values() if n.get("class_type") == "SaveImage"]
+    lat = [n for n in prompt.values() if n.get("class_type") == "Wan22ImageToVideoLatent"]
+    if not save or not lat:
+        return
+    prefix = save[0]["inputs"]["filename_prefix"]
+    count = int(lat[0]["inputs"]["length"])
+    out_dir = os.path.join(comfy, "output", os.path.dirname(prefix))
+    os.makedirs(out_dir, exist_ok=True)
+    base = os.path.basename(prefix)
+    for i in range(1, count + 1):
+        with open(os.path.join(out_dir, f"{base}_{i:05d}_.png"), "wb") as f:
+            f.write(PNG)
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -324,15 +366,21 @@ class H(BaseHTTPRequestHandler):
             self._send(404, {})
     def do_POST(self):
         n = int(self.headers.get("Content-Length", "0"))
-        if n:
-            self.rfile.read(n)
+        body = self.rfile.read(n) if n else b"{}"
         state["n"] += 1
-        self._send(200, {"prompt_id": f"p{state['n']}", "number": state["n"]})
+        pid = f"p{state['n']}"
+        try:
+            prompt = json.loads(body).get("prompt", {})
+        except Exception:
+            prompt = {}
+        if mode == "good" or (mode == "fail-first" and pid != "p1"):
+            write_frames(prompt)
+        self._send(200, {"prompt_id": pid, "number": state["n"]})
 
 HTTPServer(("127.0.0.1", port), H).serve_forever()
 PYEOF
 start_stub() {
-  python3 "$TMP/stub_comfy.py" "$1" "$2" > "$TMP/stub_$1.log" 2>&1 &
+  python3 "$TMP/stub_comfy.py" "$1" "$2" "$COMFY_DIR" > "$TMP/stub_$1.log" 2>&1 &
   STUB_PID=$!
   local _
   for _ in $(seq 1 25); do
@@ -390,8 +438,8 @@ else
   bad "continue-on-error: summary row 1 is missing or wrong"
   sed 's/^/    /' "$TMP/continue-on-error.txt"
 fi
-if grep -qE '^  2 +Second good prompt +42 +0 +none +[0-9]+s$' "$TMP/continue-on-error.txt"; then
-  ok "continue-on-error: summary row 2 ran after the failure"
+if grep -qE '^  2 +Second good prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+_p2_n1_seed42\.mp4 +[0-9]+s$' "$TMP/continue-on-error.txt"; then
+  ok "continue-on-error: summary row 2 ran after the failure and passed the output check"
 else
   bad "continue-on-error: summary row 2 is missing or wrong"
   sed 's/^/    /' "$TMP/continue-on-error.txt"
@@ -403,6 +451,104 @@ else
   bad "continue-on-error: manifest statuses are wrong"
 fi
 stop_stub
+
+# 7e. Output check passes for a good output (5 non-empty frames + decodable MP4)
+if ! start_stub 8195 good; then
+  bad "stub: mock ComfyUI did not start on port 8195"
+else
+  ok "stub: mock ComfyUI started on port 8195 (good output)"
+fi
+GOOD_RC=0
+bash "$RUN" --cpu --port 8195 --manifest "$TMP/good_output.json" \
+  --prompt "Good output prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/good-output.txt" 2>&1 || GOOD_RC=$?
+if [ "$GOOD_RC" = "0" ]; then ok "good-output: exit 0"; else bad "good-output: exit $GOOD_RC (expected 0)"; sed 's/^/    /' "$TMP/good-output.txt"; fi
+for want in "Output check OK: 5 frames, all non-empty, MP4 decodes." "STATUS: success" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/good-output.txt"; then ok "good-output output has: $want"; else bad "good-output output lacks: $want"; sed 's/^/    /' "$TMP/good-output.txt"; fi
+done
+if grep -qE '^  1 +Good output prompt +42 +5 +[^ ]*wan2\.2_ti2v_5b_run_[0-9_]+\.mp4 +[0-9]+s$' "$TMP/good-output.txt"; then
+  ok "good-output: summary row has 5 frames, MP4 path, and time (not failed)"
+else
+  bad "good-output: summary row is missing or wrong"
+  sed 's/^/    /' "$TMP/good-output.txt"
+fi
+mapfile -t GST < <(python3 "$MANIFEST_PY" status "$TMP/good_output.json" 1 2>/dev/null)
+if [ "${GST[0]:-}" = "finished" ] && [ "${GST[1]:-}" = "5" ] && [ -n "${GST[3]:-}" ] && [ -s "${GST[3]:-}" ]; then
+  ok "good-output: manifest job 1 is finished with 5 frames and an existing MP4"
+else
+  bad "good-output: manifest job 1 is wrong (${GST[*]:-})"
+fi
+stop_stub
+
+# 7f. Output check fails for 0 frames: job is marked failed and shown as (failed)
+if ! start_stub 8194 zero; then
+  bad "stub: mock ComfyUI did not start on port 8194"
+else
+  ok "stub: mock ComfyUI started on port 8194 (0 frames)"
+fi
+ZERO_RC=0
+bash "$RUN" --cpu --port 8194 --manifest "$TMP/zero_output.json" \
+  --prompt "Zero frame prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+  > "$TMP/zero-output.txt" 2>&1 || ZERO_RC=$?
+if [ "$ZERO_RC" = "1" ]; then ok "zero-output: exit 1"; else bad "zero-output: exit $ZERO_RC (expected 1)"; fi
+for want in "Output check failed: expected 5 PNG frame(s), found 0" "Job failed: wan_run/run_" \
+            "Job 1 of 1 failed" "Batch summary:"; do
+  if grep -qF -- "$want" "$TMP/zero-output.txt"; then ok "zero-output output has: $want"; else bad "zero-output output lacks: $want"; sed 's/^/    /' "$TMP/zero-output.txt"; fi
+done
+if grep -qE '^  1 +Zero frame prompt +42 +0 +none +[0-9]+s \(failed\)$' "$TMP/zero-output.txt"; then
+  ok "zero-output: summary row shows 0 frames, none, (failed)"
+else
+  bad "zero-output: summary row is missing or wrong"
+  sed 's/^/    /' "$TMP/zero-output.txt"
+fi
+if [ "$(python3 "$MANIFEST_PY" status "$TMP/zero_output.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+  ok "zero-output: manifest job 1 is marked failed"
+else
+  bad "zero-output: manifest job 1 is not marked failed"
+fi
+stop_stub
+
+# 7g. Output check fails for a broken MP4: frames exist, but ffmpeg cannot decode
+REAL_FFMPEG="$("$SCRIPT_DIR/.venv/bin/python" -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())' 2>/dev/null || true)"
+if [ -z "$REAL_FFMPEG" ] || [ ! -x "$REAL_FFMPEG" ]; then
+  bad "broken-mp4: no real ffmpeg from imageio-ffmpeg to wrap"
+else
+  mkdir -p "$TMP/fakebin"
+  cat > "$TMP/fakebin/ffmpeg" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = "null" ]; then echo "mock decode failure" >&2; exit 1; fi
+done
+exec "$REAL_FFMPEG" "\$@"
+EOF
+  chmod +x "$TMP/fakebin/ffmpeg"
+  if ! start_stub 8193 good; then
+    bad "stub: mock ComfyUI did not start on port 8193"
+  else
+    ok "stub: mock ComfyUI started on port 8193 (good frames, broken MP4 decode)"
+  fi
+  BROKEN_RC=0
+  PATH="$TMP/fakebin:$PATH" bash "$RUN" --cpu --port 8193 --manifest "$TMP/broken_mp4.json" \
+    --prompt "Broken MP4 prompt" --seed 42 --width 256 --height 160 --length 5 --steps 1 \
+    > "$TMP/broken-mp4.txt" 2>&1 || BROKEN_RC=$?
+  if [ "$BROKEN_RC" = "1" ]; then ok "broken-mp4: exit 1"; else bad "broken-mp4: exit $BROKEN_RC (expected 1)"; fi
+  for want in "Output check failed: MP4 does not decode with ffmpeg" "Job failed: wan_run/run_" "Batch summary:"; do
+    if grep -qF -- "$want" "$TMP/broken-mp4.txt"; then ok "broken-mp4 output has: $want"; else bad "broken-mp4 output lacks: $want"; sed 's/^/    /' "$TMP/broken-mp4.txt"; fi
+  done
+  if grep -qE '^  1 +Broken MP4 prompt +42 +5 +none +[0-9]+s \(failed\)$' "$TMP/broken-mp4.txt"; then
+    ok "broken-mp4: summary row shows 5 frames, none, (failed)"
+  else
+    bad "broken-mp4: summary row is missing or wrong"
+    sed 's/^/    /' "$TMP/broken-mp4.txt"
+  fi
+  if [ "$(python3 "$MANIFEST_PY" status "$TMP/broken_mp4.json" 1 2>/dev/null | head -n 1)" = "failed" ]; then
+    ok "broken-mp4: manifest job 1 is marked failed"
+  else
+    bad "broken-mp4: manifest job 1 is not marked failed"
+  fi
+  stop_stub
+fi
+cleanup_new_outputs
 
 # 8. Bad input fails without a server
 run_fail "check-bad-seeds" "FAIL seeds" bash "$RUN" --check --seeds "1,x"
