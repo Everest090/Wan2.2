@@ -1,0 +1,156 @@
+Real vertical clip with --preset reel (2026-12-20)
+
+Command:
+  bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset reel \
+    --manifest /tmp/reel_clip2.json \
+    --prompt "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up."
+
+Result: exit 0, STATUS: success, OUTPUTS: 9 frames, summary time 332 s.
+Output check: Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.
+
+=== Console output (job part; first lines: preset, manifest, mode, RAM) ===
+[wan-run] Preset: reel (320x576, 9 frames, 1 step(s), cfg 1.0)
+[wan-run] Manifest: /tmp/reel_clip2.json
+[wan-run] Weights: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/Wan2.2-TI2V-5B-GGUF
+[wan-run] Environment already set up (use --force-setup to redo).
+[wan-run] Mode: cpu
+[wan-run] RAM: 15.1 GiB available of 15.6 GiB total (warning limit 14 GiB).
+[wan-run] Starting ComfyUI on port 8192 (log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/comfyui_server.log) ...
+[wan-run] Submitting: 320x576, 9 frames, 1 steps, cfg 1.0, shift 5.0, seed 42
+SUBMITTED: 941c3338-a7c4-415c-93de-3dffc219561b
+progress: waiting 0s, no sampler step yet ...
+progress: waiting 10s, no sampler step yet ...
+progress: waiting 20s, no sampler step yet ...
+progress: waiting 30s, no sampler step yet ...
+progress: waiting 40s, no sampler step yet ...
+progress: waiting 50s, no sampler step yet ...
+progress: waiting 60s, no sampler step yet ...
+progress: waiting 70s, no sampler step yet ...
+progress: waiting 80s, no sampler step yet ...
+progress: waiting 90s, no sampler step yet ...
+progress: step 0/1 (0%), time left unknown, ?it/s, job elapsed 1:40
+progress: step 0/1 (0%), time left unknown, ?it/s, job elapsed 1:50
+progress: step 0/1 (0%), time left unknown, ?it/s, job elapsed 2:00
+progress: step 0/1 (0%), time left unknown, ?it/s, job elapsed 2:10
+progress: step 0/1 (0%), time left unknown, ?it/s, job elapsed 2:20
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 2:30
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 2:40
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 2:50
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:00
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:10
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:20
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:30
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:40
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 3:50
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:00
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:10
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:20
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:30
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:40
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 4:50
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 5:00
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 5:10
+progress: step 1/1 (100%), left about 0:00, 48.69s/it, job elapsed 5:20
+STATUS: success
+OUTPUTS: 9 frames
+[wan-run] Job log: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/run_logs/run_20261220_024249.log
+[wan-run] Done. 9 frames in /workspace/chats/406f182b391d0911ba0eb80b/ComfyUI/output/wan_run (files run_20261220_024249_*.png)
+[wan-run] Video: /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_024249.mp4
+[wan-run] Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.
+[wan-run] Batch summary:
+  Job  Prompt                                            Seed    Frames  MP4                                                           Time
+  1    A yellow sunflower sways in a gentle breeze i...  42      9       /workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_024249.mp4  332s
+
+=== Server log (key lines) ===
+step bar: 100%|██████████| 1/1 [00:48<00:00, 48.69s/it]
+[INFO] Prompt executed in 327.35 seconds
+
+=== Peak RAM samples (server PID 27319, /proc/<pid>/status VmHWM) ===
+02:42:54 pid=27319 VmHWM=4403032 kB
+02:43:04 pid=27319 VmHWM=7636684 kB
+02:43:14 pid=27319 VmHWM=9173396 kB
+02:43:24 pid=27319 VmHWM=10136948 kB
+02:43:34 pid=27319 VmHWM=11306420 kB
+02:43:44 pid=27319 VmHWM=12268268 kB
+02:43:54 pid=27319 VmHWM=12574032 kB
+02:44:04 pid=27319 VmHWM=12599992 kB
+02:46:29 pid=27319 VmHWM=12824980 kB
+02:47:50 pid=27319 VmHWM=12824980 kB
+02:49:28 pid=27319 VmHWM=12824980 kB
+Final before stop: VmHWM 12824980 kB = 12.23 GiB; VmRSS 9232076 kB = 8.80 GiB.
+VM RAM: MemTotal 15.6 GiB. Script printed: RAM: 15.1 GiB available of 15.6 GiB total (warning limit 14 GiB).
+
+=== Outputs kept on disk ===
+wan2.2_ti2v_5b_run_20261220_024249.mp4:
+-rw-r--r-- 1 fb406f182b391d0911ba0eb80b freebuff 53458 Dec 20 02:48 wan2.2_ti2v_5b_run_20261220_024249.mp4
+98ea947bcb15598b963dfe9ed90826019b0ac1e7388538302db60349d0f46b76  wan2.2_ti2v_5b_run_20261220_024249.mp4
+  Duration: 00:00:00.38, start: 0.000000, bitrate: 1140 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x576, 1119 kb/s, 24 fps, 24 tbr, 12288 tbn (default)
+decode: OK
+Frames: ComfyUI/output/wan_run/run_20261220_024249_00001_.png .. _00009_.png (9 files, 320x576)
+Job log: run_attempt_artifacts/run_logs/run_20261220_024249.log (local only, ignored by git)
+
+=== Frame statistics (Pillow; RGB mean, average channel stddev, RGB range, mean abs diff from previous frame) ===
+frame 1: mean_rgb=(145, 140, 83) std_avg=15.5 rgb_range=129
+frame 2: mean_rgb=(141, 136, 80) std_avg=14.1 rgb_range=132 diff_from_prev=3.41
+frame 3: mean_rgb=(136, 130, 82) std_avg=12.3 rgb_range=122 diff_from_prev=4.54
+frame 4: mean_rgb=(132, 124, 83) std_avg=10.5 rgb_range=105 diff_from_prev=4.71
+frame 5: mean_rgb=(135, 124, 92) std_avg=9.7 rgb_range=88 diff_from_prev=4.35
+frame 6: mean_rgb=(132, 123, 89) std_avg=9.8 rgb_range=94 diff_from_prev=2.56
+frame 7: mean_rgb=(133, 122, 89) std_avg=9.6 rgb_range=91 diff_from_prev=1.09
+frame 8: mean_rgb=(131, 121, 89) std_avg=9.4 rgb_range=91 diff_from_prev=1.42
+frame 9: mean_rgb=(135, 123, 92) std_avg=9.3 rgb_range=88 diff_from_prev=2.77
+
+=== Manifest (/tmp/reel_clip2.json) ===
+{
+  "version": 1,
+  "created": "2026-12-20T02:42:41Z",
+  "updated": "2026-12-20T02:48:21Z",
+  "settings": {
+    "width": 320,
+    "height": 576,
+    "length": 9,
+    "steps": 1,
+    "cfg": 1.0,
+    "shift": 5.0,
+    "negative": "",
+    "image": ""
+  },
+  "jobs": [
+    {
+      "job": 1,
+      "prompt_index": 1,
+      "seed_index": 1,
+      "prompt": "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up.",
+      "seed": "42",
+      "frames": 9,
+      "status": "finished",
+      "mp4": "/workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/wan2.2_ti2v_5b_run_20261220_024249.mp4",
+      "log": "/workspace/chats/406f182b391d0911ba0eb80b/Wan2.2/run_attempt_artifacts/run_logs/run_20261220_024249.log",
+      "seconds": 332,
+      "updated": "2026-12-20T02:48:21Z"
+    }
+  ]
+}
+
+=== What the new features showed in this real run ===
+- RAM line before server start (no warning; 15.1 GiB free >= 14 GiB limit).
+- Progress: waiting lines until 1:30, then 'step 0/1 (0%), time left unknown, ?it/s' (tqdm showed ? before the step finished), then 'step 1/1 (100%), left about 0:00, 48.69s/it' until the VAE decode ended (job elapsed 5:20).
+- Output check passed the new blank and frozen frame check (frames differ, std 9.3-15.5).
+- --keep-last was not used, so older outputs were not touched.
+
+=== Visual check (I opened frames 1, 5, and 9) ===
+All three frames are a soft, out-of-focus yellow-green blur: a brighter yellow area in the
+upper-middle fading to olive-gray at the edges, with a fine diagonal weave pattern. No
+flower head, petals, stem, garden, or breeze motion is recognizable. Frame-to-frame changes
+are small (mean abs diff 1.1-4.7 of 255): the yellow area dims and shifts slightly.
+
+Verdict: usable in an edit? No, not as a sunflower clip. It is 0.375 s of soft abstract
+blur that could only pass as a yellow/green background plate or a short blurred transition.
+At 1 step, 9 frames, 320x576, CPU output is rough and not a finished shot. It is safe to
+keep the preset for fast checks and background plates. A usable clip needs more steps
+(time grows with steps; not tested on CPU beyond 1 step for reel) or a GPU (untested).
+
+=== Cleanup note ===
+Server stopped (kill -TERM 27319); port 8192 gave 000 and no main.py --listen process ran.
+The MP4 and its 9 PNG frames are kept on disk as the clip deliverable; the manifest is in /tmp.

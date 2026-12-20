@@ -650,6 +650,27 @@ The full option test `test_run_options.sh` needs the installed setup (weights, v
 
 Checked on 2026-12-20: `bash Wan2.2/ci_check.sh` passed **23 of 23**, `CI CHECK PASSED`, exit 0. I also copied only the scripts and `examples/` to a temp folder with no weights, `.venv`, or `ComfyUI`, and it passed 23 of 23 there too. `ci_check.sh` is not part of `test_run_options.sh`; the 149-check suite is unchanged. The GitHub Actions workflow was not run on GitHub, because these commits are local only. Saved output: `run_attempt_artifacts/ci_check.txt`.
 
+## Real vertical clip with the reel preset (2026-12-20)
+
+I made one real vertical clip on CPU with the `reel` preset and a real prompt:
+
+```sh
+bash Wan2.2/run_gguf_comfyui.sh --cpu --port 8192 --keep-server --preset reel \
+  --manifest /tmp/reel_clip2.json \
+  --prompt "A yellow sunflower sways in a gentle breeze in a sunny garden, close-up."
+```
+
+- **Result:** exit 0, `STATUS: success`, `OUTPUTS: 9 frames`, summary time 332 s. ComfyUI logged `Prompt executed in 327.35 seconds`; the step bar showed `1/1 [00:48<00:00, 48.69s/it]`. Most of the rest of the time was model load (about 1:30 before the step bar) and VAE decode (about 2:50 after the step).
+- **Peak RAM:** `VmHWM` 12,824,980 kB = **12.23 GiB** on the 15.6 GiB VM (sampled during the run: 4.2 → 12.2 → 12.6 GB, flat at 12,824,980 kB from about 2:30 on); `VmRSS` before stop 9,232,076 kB = 8.80 GiB. No out-of-memory kill. The script printed `RAM: 15.1 GiB available of 15.6 GiB total (warning limit 14 GiB).` before the server started.
+- **Output check:** `Output check OK: 9 frames, all non-empty, none blank or frozen, MP4 decodes.` The first real run to pass the new blank/frozen check. Frame statistics: average channel standard deviation 9.3–15.5, RGB range 88–132, mean absolute change from the previous frame 1.1–4.7 of 255. No frame is flat and the frames are not identical.
+- **Progress output:** `progress: waiting Ns, no sampler step yet ...` every 10 s until 1:30; then `progress: step 0/1 (0%), time left unknown, ?it/s` (tqdm showed `?` before the step finished); then `progress: step 1/1 (100%), left about 0:00, 48.69s/it` every 10 s through the VAE decode until the job ended at job elapsed 5:20. The one-line `left about` estimate is only useful while a step is running; after the last step it stays at 0:00 while decode continues.
+- **Outputs:** `wan2.2_ti2v_5b_run_20261220_024249.mp4` (53,458 bytes, sha256 `98ea947bcb15598b963dfe9ed90826019b0ac1e7388538302db60349d0f46b76`; H.264 High, yuv420p, 320×576, 24 fps, 0.375 s, decodes cleanly with ffmpeg 9.0.2) and 9 PNG frames `ComfyUI/output/wan_run/run_20261220_024249_00001_.png` … `_00009_.png`. The manifest in `/tmp` has job 1 `finished`, 9 frames, 332 s. `--keep-last` was not used.
+- **Cleanup:** I stopped the server (`kill -TERM 27319`); port 8192 gave 000 and no `main.py --listen` process ran. This time I kept the MP4 and its 9 frames on disk as the clip itself. The job log is local only (`run_attempt_artifacts/run_logs/run_20261220_024249.log`, ignored by git).
+
+**Does it look usable in an edit?** No. I opened frames 1, 5, and 9. Each is a soft, out-of-focus yellow-green blur: a brighter yellow patch in the upper-middle fading to olive-gray at the edges, with a fine diagonal weave pattern. There is no flower head, petal, stem, garden, or breeze motion that I can recognize. Across the 9 frames the yellow area only dims and shifts a little. The clip is 0.375 s long. At 1 step, 320×576, 9 frames on CPU, the output is too rough to use as a sunflower shot; at most it could pass as a blurred yellow/green background plate or a short transition. A usable vertical clip needs more steps (time grows with steps; not tested on CPU for `reel` beyond 1 step) or a GPU (still untested). The `reel` preset is still useful for fast checks, progress and RAM measurements, and rough background plates.
+
+Saved output: `run_attempt_artifacts/reel_clip_20261220.txt` (command, console output, server log lines, RAM samples, MP4 hash and decode, frame statistics, manifest, visual notes, cleanup).
+
 ## Evidence on disk (updated 2026-12-20)
 
 Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed fork):
@@ -672,6 +693,7 @@ Saved check outputs in `Wan2.2/run_attempt_artifacts/` (these are in the pushed 
 - `ram_warning_check.txt` — RAM warning checks on 2026-12-20: `test_run_options.sh` 138/138, section 7l checks (default RAM line, forced warning, off, bad value), the forced warning in the good-output stub run, current MemTotal/MemAvailable, and notes.
 - `keep_last_cleanup_check.txt` — old-output cleanup checks on 2026-12-20: `test_run_options.sh` 149/149, section 7m checks (helper keeps newest N MP4s and frame sets, protected run kept, dry-run preview deletes nothing, bad value, stub run deletes older outputs in temp folders), real output counts after the checks, and notes.
 - `ci_check.txt` — light CI check on 2026-12-20: `ci_check.sh` 23/23 in the repo and from a temp copy without weights, `.venv`, or `ComfyUI`, with the list of checks and a note that the GitHub Actions workflow was not run on GitHub.
+- `reel_clip_20261220.txt` — real vertical clip with `--preset reel` on 2026-12-20 (sunflower prompt): command, console output (RAM line, waiting and step progress lines), server step bar and prompt time (327.35 s), 332 s script time, 12.23 GiB peak VmHWM, MP4 hash/size/decode, frame statistics, manifest, honest visual verdict (soft blur, not usable as a finished shot), and cleanup note.
 - `weights_structure.txt` — GGUF magic/version/tensor count/metadata/`patch_embedding.weight` shape; safetensors header entries; JSON parse of the two size-only tokenizer files.
 - `mp4_check.txt` — Run 5 MP4 hash, size, and ffmpeg/decord decode (H.264, 256×160, 24 fps, 5 frames, 0.21 s).
 - `script_check.txt` — `run_gguf_comfyui.sh --check` and `--check --gpu` output and exit codes.
