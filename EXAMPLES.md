@@ -200,11 +200,12 @@ bash Wan2.2/run_gguf_comfyui.sh --cpu --preset reel --poll-timeout 60 --retries 
 python3 tools/batch_clips.py --list tools/shot_list_sample.txt --out batch_out/sample
 ```
 
-Sample shot list (`tools/shot_list_sample.txt`): one shot per line, `id | prompt | optional still image path | optional seed`. Blank lines and lines that start with `#` are skipped. A JSON list (`[{"id": ..., "prompt": ..., "image": ..., "seed": ...}]`) works too.
+Sample shot list (`tools/shot_list_sample.txt`): one shot per line, `id | prompt | optional still image path | optional seed | optional preset`. Blank lines and lines that start with `#` are skipped. A JSON list (`[{"id": ..., "prompt": ..., "image": ..., "seed": ..., "preset": ...}]`) works too. Without a preset, a shot uses 320×576, 9 frames, 6 steps, cfg 5.0; with a preset (`draft`, `standard`, `long`, or `reel`), the script passes `--preset NAME` and that preset's values apply (for example, `long` is 320×576, 17 frames, 6 steps, cfg 5.0).
 
 ```text
 apple | A fresh apple on a white plate. | | 42
 sunflower_i2v | petals sway gently | run_attempt_artifacts/i2v_start_sunflower_320x576.png | 42
+apple_long | A fresh apple on a white plate. | | 42 | long
 ```
 
 Options: `--list FILE` (required), `--out DIR` (required), `--port N` (default 8192), `--mode cpu|gpu` (default cpu). The script prints one line per shot with its time, and exits 1 if any shot fails (the rest still run).

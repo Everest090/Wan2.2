@@ -7,18 +7,22 @@ Usage (from the fork root):
 Input: a plain text or JSON shot list with one shot per entry.
   Text (one shot per line, fields separated by "|"; blank lines and lines
   that start with # are skipped):
-      id | prompt | optional still image path | optional seed
+      id | prompt | optional still image path | optional seed | optional preset
   JSON: a list of objects, or {"shots": [...]}, each with "id", "prompt",
-  and optional "image" and "seed". Seed defaults to 42.
+  and optional "image", "seed", and "preset". Seed defaults to 42.
+  Leave the image empty (two "|" in a row) to skip it when you set a seed.
 
 Output: in the folder given with --out:
   <number>_<id>.mp4        the clip (number starts at 01)
   frames/<number>_<id>/    the PNG frames of that shot
   logs/<number>_<id>.log   the full run_gguf_comfyui.sh output for that shot
 
-Each shot runs with the tested clear CPU setting: 320x576, 9 frames, 6 steps,
-cfg 5.0. The ComfyUI server is started by the first shot, reused warm by the
-next shots, and stopped when the script ends (also on error or Ctrl+C).
+Without a preset, each shot runs with the tested clear CPU setting: 320x576,
+9 frames, 6 steps, cfg 5.0. With a preset (draft, standard, long, or reel), the
+shot runs with `--preset NAME` instead, so the script's own preset values apply
+(for example, long = 320x576, 17 frames, 6 steps, cfg 5.0). The ComfyUI server
+is started by the first shot, reused warm by the next shots, and stopped when
+the script ends (also on error or Ctrl+C).
 Exit code is 0 when every shot passes its output check, 1 otherwise.
 """
 import argparse
@@ -38,6 +42,7 @@ FRAMES = 9
 STEPS = 6
 CFG = "5.0"
 DEFAULT_SEED = 42
+ALLOWED_PRESETS = ("draft", "standard", "long", "reel")
 
 
 def repo_root():
@@ -51,13 +56,15 @@ def parse_text_list(text):
         if not line or line.startswith("#"):
             continue
         parts = [p.strip() for p in line.split("|")]
-        if len(parts) < 2 or len(parts) > 4:
-            raise SystemExit(f"Shot list line {n}: need 2 to 4 fields separated by '|': {raw!r}")
+        if len(parts) < 2 or len(parts) > 5:
+            raise SystemExit(f"Shot list line {n}: need 2 to 5 fields separated by '|': {raw!r}")
         shot = {"id": parts[0], "prompt": parts[1]}
         if len(parts) >= 3 and parts[2]:
             shot["image"] = parts[2]
-        if len(parts) == 4 and parts[3]:
+        if len(parts) >= 4 and parts[3]:
             shot["seed"] = parts[3]
+        if len(parts) == 5 and parts[4]:
+            shot["preset"] = parts[4]
         shots.append(shot)
     return shots
 
@@ -103,7 +110,14 @@ def load_shots(path):
             image = str(image).strip()
             if not image:
                 image = None
-        shots.append({"id": sid, "prompt": prompt, "image": image, "seed": seed})
+        preset = item.get("preset")
+        if preset is not None:
+            preset = str(preset).strip()
+            if not preset:
+                preset = None
+        if preset is not None and preset not in ALLOWED_PRESETS:
+            raise SystemExit(f"Shot {i} ({sid}): unknown preset {preset!r} (use {', '.join(ALLOWED_PRESETS)})")
+        shots.append({"id": sid, "prompt": prompt, "image": image, "seed": seed, "preset": preset})
     if not shots:
         raise SystemExit("Shot list has no shots")
     return shots
@@ -201,8 +215,8 @@ def main():
     def log(msg):
         print(msg, flush=True)
 
-    log(f"[batch] {len(shots)} shot(s), {WIDTH}x{HEIGHT}, {FRAMES} frames, {STEPS} steps, cfg {CFG}, "
-        f"mode {args.mode}, port {args.port}")
+    log(f"[batch] {len(shots)} shot(s), default {WIDTH}x{HEIGHT}, {FRAMES} frames, {STEPS} steps, cfg {CFG} "
+        f"(or the shot's preset), mode {args.mode}, port {args.port}")
     log(f"[batch] Output folder: {out.resolve()}")
 
     failed = 0
@@ -214,16 +228,22 @@ def main():
             log_path = out / "logs" / f"{name}.log"
             cmd = [
                 "bash", str(run_script), f"--{args.mode}",
-                "--width", str(WIDTH), "--height", str(HEIGHT), "--length", str(FRAMES),
-                "--steps", str(STEPS), "--cfg", CFG,
                 "--seed", str(shot["seed"]),
                 "--port", str(args.port),
                 "--keep-server",
                 "--prompt", shot["prompt"],
             ]
+            if shot.get("preset"):
+                cmd += ["--preset", shot["preset"]]
+            else:
+                cmd += [
+                    "--width", str(WIDTH), "--height", str(HEIGHT), "--length", str(FRAMES),
+                    "--steps", str(STEPS), "--cfg", CFG,
+                ]
             if shot["image"] is not None:
                 cmd += ["--image", shot["image_path"]]
-            log(f"[batch] Shot {name}: starting ({shot['prompt']!r})")
+            how = f"preset {shot['preset']}" if shot.get("preset") else f"{WIDTH}x{HEIGHT}, {FRAMES} frames, {STEPS} steps, cfg {CFG}"
+            log(f"[batch] Shot {name}: starting ({how}; {shot['prompt']!r})")
             t0 = time.monotonic()
             with open(log_path, "w", encoding="utf-8") as lf:
                 proc = subprocess.run(cmd, cwd=str(root), stdout=lf, stderr=subprocess.STDOUT)
